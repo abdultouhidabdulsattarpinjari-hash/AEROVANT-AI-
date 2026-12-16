@@ -1,0 +1,113 @@
+name: Publish Aerovant AI Android & Backend Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag (e.g., v1.0.0) to publish on GitHub Releases"
+        required: false
+        default: ""
+      publish_release:
+        description: "Publish downloadable APK to GitHub Releases"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Backend Tool Engine tests
+        run: node --test backend/toolEngine.test.js
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
+      - name: Run Android JVM unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Rename Debug APK for download
+        run: |
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          echo "Found Debug APK: $APK_PATH"
+          cp "$APK_PATH" Aerovant-AI-debug.apk
+
+      - name: Build Signed Release APK & AAB (when release keystore secrets exist)
+        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > my-upload-key.jks
+          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
+          REL_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          REL_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          if [ -n "$REL_APK" ]; then cp "$REL_APK" Aerovant-AI-release.apk; fi
+          if [ -n "$REL_AAB" ]; then cp "$REL_AAB" Aerovant-AI-release.aab; fi
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerovant-ai-android-builds
+          path: |
+            Aerovant-AI-debug.apk
+            Aerovant-AI-release.apk
+            Aerovant-AI-release.aab
+          if-no-files-found: ignore
+
+      - name: Publish GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release) }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag != '' && inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number)) }}
+          name: "Aerovant AI ${{ inputs.release_tag != '' && inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v1.0.{0}', github.run_number)) }}"
+          body: |
+            Automated build and verification release for **Aerovant AI**.
+
+            ### Included Checks
+            - Backend Cloud Functions & Tool Engine unit tests passed (`node --test backend/toolEngine.test.js`)
+            - Android JVM unit tests passed (`./gradlew :app:testDebugUnitTest`)
+            - Android APK built and attached for direct download
+          files: |
+            Aerovant-AI-debug.apk
+            Aerovant-AI-release.apk
+            Aerovant-AI-release.aab
+          draft: false
+          prerelease: false

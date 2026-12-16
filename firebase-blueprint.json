@@ -1,0 +1,203 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile, subscription plan tier, and credit balance.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Unique Firebase Authentication UID."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Verified E.164 phone number."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "planId": {
+          "type": "string",
+          "description": "Active subscription plan ID (free, pro_lite, pro, pro_plus, ultra, ultra_pro, advanced)."
+        },
+        "creditsBalance": {
+          "type": "integer",
+          "description": "Current available credits balance."
+        },
+        "lifetimeCreditsEarned": {
+          "type": "integer",
+          "description": "Total credits accumulated over time."
+        },
+        "lifetimeCreditsSpent": {
+          "type": "integer",
+          "description": "Total credits consumed."
+        },
+        "lastDailyClaimDate": {
+          "type": "string",
+          "description": "Date string YYYY-MM-DD of last claimed daily free credits."
+        },
+        "streakCount": {
+          "type": "integer",
+          "description": "Consecutive days checked in."
+        },
+        "lastCheckInDate": {
+          "type": "string",
+          "description": "Date string YYYY-MM-DD of last check in."
+        },
+        "adsWatchedToday": {
+          "type": "integer",
+          "description": "Count of rewarded ads completed today (max 15)."
+        },
+        "lastAdDate": {
+          "type": "string",
+          "description": "Date string YYYY-MM-DD of last watched ad."
+        },
+        "watermarkFreePasses": {
+          "type": "integer",
+          "description": "Watermark-free HD export passes earned from watching ads."
+        },
+        "freeToolPasses": {
+          "type": "integer",
+          "description": "Zero-credit tool execution passes earned from watching ads."
+        },
+        "adsRemoved": {
+          "type": "boolean",
+          "description": "True if user permanently unlocked banner ad removal using credits."
+        },
+        "adsRemovedUntilMs": {
+          "type": "integer",
+          "description": "Epoch millis timestamp until temporary ad-free pass expires (0 if inactive)."
+        },
+        "isOwner": {
+          "type": "boolean",
+          "description": "True if account is the designated owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["userId", "email", "planId", "creditsBalance", "createdAt"]
+    },
+    "CreditTransaction": {
+      "title": "CreditTransaction",
+      "description": "Immutable ledger record of credit grants or deductions.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning the transaction."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Credit adjustment amount (positive for grants, negative for deductions)."
+        },
+        "type": {
+          "type": "string",
+          "description": "Transaction category (DAILY_FREE, STREAK_BONUS, AD_REWARD, TOOL_EXECUTION, SUBSCRIPTION, AD_FREE_UNLOCK)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable description of transaction."
+        },
+        "toolId": {
+          "type": "string",
+          "description": "Tool identifier if transaction was for tool execution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of transaction creation."
+        }
+      },
+      "required": ["userId", "amount", "type", "description", "createdAt"]
+    },
+    "WorkspaceItem": {
+      "title": "WorkspaceItem",
+      "description": "User saved output, document, or media generation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning the workspace document."
+        },
+        "toolId": {
+          "type": "string",
+          "description": "ID of the tool that generated this output."
+        },
+        "toolName": {
+          "type": "string",
+          "description": "Display name of the tool."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category name."
+        },
+        "title": {
+          "type": "string",
+          "description": "Document title."
+        },
+        "inputSummary": {
+          "type": "string",
+          "description": "Brief summary of prompt parameters."
+        },
+        "content": {
+          "type": "string",
+          "description": "Full text or code generation content."
+        },
+        "mediaUrl": {
+          "type": "string",
+          "description": "URL of generated visual or audio asset if applicable."
+        },
+        "mediaType": {
+          "type": "string",
+          "description": "Type of media (TEXT, IMAGE, CODE, AUDIO)."
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "True if marked as favorite."
+        },
+        "hasWatermark": {
+          "type": "boolean",
+          "description": "True if output includes Free plan watermark."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["userId", "toolId", "toolName", "title", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User wallet, plan, and credits balance document."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CreditTransaction" },
+      "description": "Subcollection of credit audit logs."
+    },
+    "/users/{userId}/workspace/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceItem" },
+      "description": "Subcollection of saved documents and media creations."
+    }
+  }
+}

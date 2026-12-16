@@ -1,0 +1,731 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all unknown paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Server-side designated Owner allowlist verification:
+    // Evaluated strictly on Google/Firebase servers using verified Google Sign-In JWT claims.
+    // Never exposed in Android APK source code, UI, or logs.
+    function isDesignatedOwnerToken() {
+      return isSignedIn() &&
+        request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') == 'abdultouhidabdulsattarpinjari@gmail.com' &&
+        request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com';
+    }
+
+    // Permanent Owner Master verification:
+    // Verified via Firebase Auth Custom Claims, server-side designated Owner allowlist,
+    // or bound /owners/{uid} registry document.
+    function isOwnerMaster() {
+      return isSignedIn() && (
+        request.auth.token.get('owner', false) == true ||
+        request.auth.token.get('role', '') == 'owner' ||
+        isDesignatedOwnerToken() ||
+        exists(/databases/$(database)/documents/owners/$(request.auth.uid))
+      );
+    }
+
+    // Strict registration approval enforcement:
+    // Verified Owner is ALWAYS permanently approved.
+    // All other users MUST have accountStatus == 'APPROVED' on their Firestore user doc.
+    // Existing accounts without accountStatus or in PENDING/REJECTED/SUSPENDED/MORE_INFORMATION_REQUIRED are blocked.
+    function isApprovedUser() {
+      return isOwnerMaster() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('accountStatus', 'PENDING') == 'APPROVED'
+      );
+    }
+
+    function hasStaffRole(allowedRoles) {
+      return isOwnerMaster() || (
+        isApprovedUser() && (
+          (request.auth.token.get('role', '') in allowedRoles) ||
+          (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+           get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('active', false) == true &&
+           get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', '') in allowedRoles) ||
+          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in allowedRoles)
+        )
+      );
+    }
+
+    function isAdmin() {
+      return hasStaffRole(['owner', 'admin']);
+    }
+
+    function isSupportOrAbove() {
+      return hasStaffRole(['owner', 'admin', 'support']);
+    }
+
+    function isContentManagerOrAbove() {
+      return hasStaffRole(['owner', 'admin', 'content_manager']);
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isTargetOwnerDoc(userId) {
+      return ('isOwner' in existing() && existing().isOwner == true) ||
+             ('role' in existing() && existing().role in ['owner', 'OWNER']) ||
+             exists(/databases/$(database)/documents/owners/$(userId));
+    }
+
+    function isValidThemeId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 96 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidThemeModeId(id) {
+      return id is string && id in ['auto', 'dark', 'light', 'system'];
+    }
+
+    function isPaidPlanId(planId) {
+      return planId is string && planId in [
+        'one_day', 'pro_lite', 'pro', 'pro_plus', 'ultra', 'ultra_pro', 'advanced'
+      ];
+    }
+
+    function isUltraPlanId(planId) {
+      return planId is string && planId in ['ultra', 'ultra_pro'];
+    }
+
+    function hasActivePaidSubscription(data) {
+      return ('isOwner' in data && data.isOwner == true) ||
+             (isPaidPlanId(data.planId) &&
+              (!('subscriptionExpiresAtMs' in data) ||
+               data.subscriptionExpiresAtMs == 0 ||
+               data.subscriptionExpiresAtMs > request.time.toMillis()));
+    }
+
+    function hasUltraSubscription(data) {
+      return ('isOwner' in data && data.isOwner == true) ||
+             (isUltraPlanId(data.planId) &&
+              (!('subscriptionExpiresAtMs' in data) ||
+               data.subscriptionExpiresAtMs == 0 ||
+               data.subscriptionExpiresAtMs > request.time.toMillis()));
+    }
+
+    function isAllowedThemeUpdate() {
+      return !('selectedThemeId' in incoming()) ||
+             incoming().selectedThemeId == 'midnight_pro' ||
+             (isValidThemeId(incoming().selectedThemeId) && (
+               isOwnerMaster() ||
+               (incoming().selectedThemeId.matches('^custom_.*') && hasUltraSubscription(existing())) ||
+               (!incoming().selectedThemeId.matches('^custom_.*') && (
+                 hasActivePaidSubscription(existing()) ||
+                 (('unlockedThemeIds' in existing()) &&
+                  existing().unlockedThemeIds is list &&
+                  incoming().selectedThemeId in existing().unlockedThemeIds)
+               ))
+             ));
+    }
+
+    function isAllowedIconUpdate() {
+      return !('selectedIconId' in incoming()) ||
+             incoming().selectedIconId == 'icon_01' ||
+             isOwnerMaster() ||
+             (('ownedIconIds' in existing()) &&
+              existing().ownedIconIds is list &&
+              incoming().selectedIconId in existing().ownedIconIds);
+    }
+
+    function isValidRewardThemeIncrement() {
+      return !incoming().diff(existing()).affectedKeys().hasAny(['unlockedThemeIds']) ||
+             isAdmin() ||
+             (
+               ('unlockedThemeIds' in incoming()) &&
+               incoming().unlockedThemeIds is list &&
+               incoming().unlockedThemeIds.size() <= (('unlockedThemeIds' in existing()) ? existing().unlockedThemeIds.size() + 1 : 1) &&
+               ('themeRewardAdsWatchedToday' in incoming()) &&
+               incoming().themeRewardAdsWatchedToday is int &&
+               incoming().themeRewardAdsWatchedToday <= 10
+             );
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 200 &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+             (!('displayName' in data) || data.displayName is string && data.displayName.size() <= 100) &&
+             data.planId is string && data.planId.size() <= 50 &&
+             (!('role' in data) || data.role in ['user', 'content_manager', 'support', 'admin', 'owner']) &&
+             data.creditsBalance is int &&
+             (!('lifetimeCreditsEarned' in data) || data.lifetimeCreditsEarned is int) &&
+             (!('lifetimeCreditsSpent' in data) || data.lifetimeCreditsSpent is int) &&
+             (!('lastDailyClaimDate' in data) || data.lastDailyClaimDate is string && data.lastDailyClaimDate.size() <= 20) &&
+             (!('streakCount' in data) || data.streakCount is int) &&
+             (!('lastCheckInDate' in data) || data.lastCheckInDate is string && data.lastCheckInDate.size() <= 20) &&
+             (!('adsWatchedToday' in data) || data.adsWatchedToday is int) &&
+             (!('lastAdDate' in data) || data.lastAdDate is string && data.lastAdDate.size() <= 20) &&
+             (!('watermarkFreePasses' in data) || (data.watermarkFreePasses is int && data.watermarkFreePasses >= 0)) &&
+             (!('freeToolPasses' in data) || (data.freeToolPasses is int && data.freeToolPasses >= 0)) &&
+             (!('adsRemoved' in data) || data.adsRemoved is bool) &&
+             (!('adsRemovedUntilMs' in data) || (data.adsRemovedUntilMs is int && data.adsRemovedUntilMs >= 0)) &&
+             (!('isOwner' in data) || data.isOwner is bool) &&
+             (!('selectedThemeId' in data) || isValidThemeId(data.selectedThemeId)) &&
+             (!('savedPremiumThemeId' in data) || (data.savedPremiumThemeId is string && (data.savedPremiumThemeId == '' || isValidThemeId(data.savedPremiumThemeId)))) &&
+             (!('themeRevertedOnExpiry' in data) || data.themeRevertedOnExpiry is bool) &&
+             (!('themeModeId' in data) || isValidThemeModeId(data.themeModeId)) &&
+             (!('unlockedThemeIds' in data) || (data.unlockedThemeIds is list && data.unlockedThemeIds.size() <= 150)) &&
+             (!('themeRewardAdsProgress' in data) || (data.themeRewardAdsProgress is int && data.themeRewardAdsProgress >= 0 && data.themeRewardAdsProgress <= 50)) &&
+             (!('themeRewardAdsWatchedToday' in data) || (data.themeRewardAdsWatchedToday is int && data.themeRewardAdsWatchedToday >= 0 && data.themeRewardAdsWatchedToday <= 50)) &&
+             (!('lastThemeRewardAdDate' in data) || (data.lastThemeRewardAdDate is string && data.lastThemeRewardAdDate.size() <= 20)) &&
+             (!('ownedIconIds' in data) || (data.ownedIconIds is list && data.ownedIconIds.size() <= 100)) &&
+             (!('selectedIconId' in data) || (data.selectedIconId is string && data.selectedIconId.size() <= 60)) &&
+             (!('pendingIconActivationId' in data) || (data.pendingIconActivationId is string && data.pendingIconActivationId.size() <= 60)) &&
+             (!('pendingIconActivationOrderId' in data) || (data.pendingIconActivationOrderId is string && data.pendingIconActivationOrderId.size() <= 80)) &&
+             (!('subscriptionExpiresAtMs' in data) || (data.subscriptionExpiresAtMs is int && data.subscriptionExpiresAtMs >= 0)) &&
+             ('accountStatus' in data && data.accountStatus in ['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'MORE_INFORMATION_REQUIRED']) &&
+             (!('accountStatusReason' in data) || (data.accountStatusReason is string && data.accountStatusReason.size() <= 300)) &&
+             (!('loginMethod' in data) || (data.loginMethod is string && data.loginMethod.size() <= 30)) &&
+             (!('termsAccepted' in data) || data.termsAccepted is bool) &&
+             (!('lastLoginAtMs' in data) || (data.lastLoginAtMs is int && data.lastLoginAtMs >= 0)) &&
+             (!('referralCode' in data) || (data.referralCode is string && (data.referralCode == '' || data.referralCode.matches('^AERO-[A-Z2-9]{6}$')))) &&
+             (!('referredByUid' in data) || (data.referredByUid is string && data.referredByUid.size() <= 128 && data.referredByUid != data.userId)) &&
+             (!('successfulReferralsCount' in data) || (data.successfulReferralsCount is int && data.successfulReferralsCount >= 0)) &&
+             (!('claimedReferralMilestoneIds' in data) || (data.claimedReferralMilestoneIds is list && data.claimedReferralMilestoneIds.size() <= 10)) &&
+             (!('dailyMissionDate' in data) || (data.dailyMissionDate is string && data.dailyMissionDate.size() <= 20)) &&
+             (!('dailyToolsRunCount' in data) || (data.dailyToolsRunCount is int && data.dailyToolsRunCount >= 0 && data.dailyToolsRunCount <= 1000)) &&
+             (!('dailyStudentToolsRunCount' in data) || (data.dailyStudentToolsRunCount is int && data.dailyStudentToolsRunCount >= 0 && data.dailyStudentToolsRunCount <= 1000)) &&
+             (!('dailyInviteShared' in data) || data.dailyInviteShared is bool) &&
+             (!('claimedMissionIdsToday' in data) || (data.claimedMissionIdsToday is list && data.claimedMissionIdsToday.size() <= 10)) &&
+             (!('hasCustomImportAccess' in data) || data.hasCustomImportAccess is bool) &&
+             (!('customImportUnlockedAtMs' in data) || (data.customImportUnlockedAtMs is int && data.customImportUnlockedAtMs >= 0)) &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidCreditTransaction(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.amount is int &&
+             data.type is string && data.type.size() <= 50 &&
+             data.description is string && data.description.size() <= 250 &&
+             (!('toolId' in data) || data.toolId is string && data.toolId.size() <= 100) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidWorkspaceItem(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.toolId is string && data.toolId.size() <= 100 &&
+             data.toolName is string && data.toolName.size() <= 150 &&
+             (!('category' in data) || data.category is string && data.category.size() <= 100) &&
+             data.title is string && data.title.size() <= 200 &&
+             (!('inputSummary' in data) || data.inputSummary is string && data.inputSummary.size() <= 500) &&
+             data.content is string && data.content.size() <= 200000 &&
+             (!('mediaUrl' in data) || data.mediaUrl is string && data.mediaUrl.size() <= 2000) &&
+             (!('mediaType' in data) || data.mediaType is string && data.mediaType.size() <= 50) &&
+             (!('isFavorite' in data) || data.isFavorite is bool) &&
+             (!('hasWatermark' in data) || data.hasWatermark is bool) &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    // --- USERS & WALLET COLLECTION ---
+    match /users/{userId} {
+      // Users can always read their own status screen; Staff can inspect accounts
+      allow get: if isSelf(userId) || isSupportOrAbove();
+      allow list: if isAdmin();
+
+      // New regular accounts ALWAYS start strictly PENDING, Free plan, role='user', isOwner=false.
+      // Only a server-verified Owner Master may initialize directly as APPROVED + OWNER + ultra_pro.
+      allow create: if isSelf(userId) &&
+                       incoming().userId == userId &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidUserProfile(incoming()) && (
+                         (
+                           !isOwnerMaster() &&
+                           incoming().accountStatus == 'PENDING' &&
+                           incoming().planId == 'free' &&
+                           (!('role' in incoming()) || incoming().role == 'user') &&
+                           (!('isOwner' in incoming()) || incoming().isOwner == false) &&
+                           (!('ownedIconIds' in incoming()) || incoming().ownedIconIds.size() == 0) &&
+                           (!('unlockedThemeIds' in incoming()) || incoming().unlockedThemeIds.size() == 0) &&
+                           (!('selectedThemeId' in incoming()) || incoming().selectedThemeId == 'midnight_pro') &&
+                           (!('savedPremiumThemeId' in incoming()) || incoming().savedPremiumThemeId == '') &&
+                           (!('subscriptionExpiresAtMs' in incoming()) || incoming().subscriptionExpiresAtMs == 0)
+                         ) || (
+                           isOwnerMaster() &&
+                           incoming().accountStatus == 'APPROVED' &&
+                           incoming().role == 'owner' &&
+                           incoming().isOwner == true &&
+                           incoming().planId == 'ultra_pro' &&
+                           incoming().adsRemoved == true &&
+                           incoming().subscriptionExpiresAtMs == 0
+                         )
+                       );
+
+      // Update rules:
+      // 1) Verified Owner self-migration & self-update (preserves UID & data; repairs entitlements)
+      // 2) APPROVED regular user self-update (strictly forbids changing role, isOwner, accountStatus, planId, subscriptionExpiresAtMs, ownedIconIds)
+      // 3) Unapproved regular user (PENDING/REJECTED/SUSPENDED/MORE_INFO): may ONLY update minimal profile metadata (displayName/phone/loginMethod/lastLoginAtMs), NEVER accountStatus/role/credits/themes
+      // 4) Authorized APPROVED Admin: manages non-Owner user approvals, plans, credits (NEVER Owner docs, NEVER role/isOwner)
+      // 5) Verified Owner Master: assigns staff roles on non-Owner users (NEVER downgrades/suspends Owner)
+      allow update: if isSignedIn() &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) && (
+        (
+          isSelf(userId) &&
+          isOwnerMaster() &&
+          incoming().isOwner == true &&
+          incoming().role == 'owner' &&
+          incoming().accountStatus == 'APPROVED'
+        ) || (
+          isSelf(userId) &&
+          existing().get('accountStatus', 'PENDING') == 'APPROVED' &&
+          isAllowedThemeUpdate() &&
+          isAllowedIconUpdate() &&
+          isValidRewardThemeIncrement() &&
+          (!('referredByUid' in existing()) || existing().referredByUid == '' || incoming().referredByUid == existing().referredByUid) &&
+          (!('referralCode' in existing()) || existing().referralCode == '' || incoming().referralCode == existing().referralCode) &&
+          (!incoming().diff(existing()).affectedKeys().hasAny(['pendingIconActivationId']) || incoming().pendingIconActivationId == '') &&
+          (!incoming().diff(existing()).affectedKeys().hasAny(['pendingIconActivationOrderId']) || incoming().pendingIconActivationOrderId == '') &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'phoneNumber', 'creditsBalance',
+            'lifetimeCreditsEarned', 'lifetimeCreditsSpent',
+            'lastDailyClaimDate', 'streakCount', 'lastCheckInDate',
+            'adsWatchedToday', 'lastAdDate',
+            'watermarkFreePasses', 'freeToolPasses',
+            'adsRemoved', 'adsRemovedUntilMs',
+            'selectedThemeId', 'savedPremiumThemeId',
+            'themeRevertedOnExpiry', 'themeModeId',
+            'unlockedThemeIds', 'themeRewardAdsProgress',
+            'themeRewardAdsWatchedToday', 'lastThemeRewardAdDate',
+            'selectedIconId', 'pendingIconActivationId', 'pendingIconActivationOrderId',
+            'loginMethod', 'termsAccepted', 'lastLoginAtMs',
+            'referralCode', 'referredByUid', 'successfulReferralsCount',
+            'claimedReferralMilestoneIds', 'dailyMissionDate',
+            'dailyToolsRunCount', 'dailyStudentToolsRunCount',
+            'dailyInviteShared', 'claimedMissionIdsToday',
+            'updatedAt'
+          ])
+        ) || (
+          isSelf(userId) &&
+          existing().get('accountStatus', 'PENDING') != 'APPROVED' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'phoneNumber', 'loginMethod', 'termsAccepted', 'lastLoginAtMs', 'updatedAt'
+          ])
+        ) || (
+          isAdmin() &&
+          !isTargetOwnerDoc(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'planId', 'subscriptionExpiresAtMs', 'creditsBalance',
+            'lifetimeCreditsEarned', 'unlockedThemeIds', 'ownedIconIds',
+            'selectedIconId', 'pendingIconActivationId', 'pendingIconActivationOrderId',
+            'hasCustomImportAccess', 'customImportUnlockedAtMs',
+            'accountStatus', 'accountStatusReason', 'updatedAt'
+          ])
+        ) || (
+          isOwnerMaster() &&
+          !isTargetOwnerDoc(userId) &&
+          (!('isOwner' in incoming()) || incoming().isOwner == false) &&
+          (!('role' in incoming()) || incoming().role in ['user', 'content_manager', 'support', 'admin'])
+        )
+      );
+
+      // Users can delete their own profile during account deletion; ordinary admins cannot delete Owners
+      allow delete: if (isSelf(userId) && !isOwnerMaster()) ||
+                       (isAdmin() && !isTargetOwnerDoc(userId));
+
+      // --- PROTECTED USER SUBCOLLECTIONS (STRICTLY REQUIRE APPROVED ACCOUNT) ---
+
+      match /transactions/{transactionId} {
+        allow get, list: if isSelf(userId) || isAdmin();
+        allow create: if isSelf(userId) &&
+                         isApprovedUser() &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'amount', 'type', 'description', 'createdAt']) &&
+                         isValidCreditTransaction(incoming());
+        allow update, delete: if false;
+      }
+
+      match /workspace/{workspaceId} {
+        allow get, list: if isSelf(userId) && isApprovedUser();
+        allow create: if isSelf(userId) &&
+                         isApprovedUser() &&
+                         incoming().userId == userId &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidWorkspaceItem(incoming());
+        allow update: if isSelf(userId) &&
+                         isApprovedUser() &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidWorkspaceItem(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'content', 'mediaUrl', 'isFavorite', 'hasWatermark', 'updatedAt'
+                         ]);
+        allow delete: if isSelf(userId);
+      }
+
+      match /student_history/{historyId} {
+        allow get, list: if isSelf(userId) && isApprovedUser();
+        allow create: if isSelf(userId) &&
+                         isApprovedUser() &&
+                         incoming().userId == userId &&
+                         incoming().toolId is string && incoming().toolId.size() <= 100 &&
+                         incoming().toolName is string && incoming().toolName.size() <= 150 &&
+                         incoming().category is string && incoming().category.size() <= 100 &&
+                         incoming().language is string && incoming().language.size() <= 60 &&
+                         incoming().inputSummary is string && incoming().inputSummary.size() <= 500 &&
+                         incoming().output is string && incoming().output.size() <= 200000 &&
+                         incoming().creditsUsed is int && incoming().creditsUsed >= 0 &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow update: if false;
+        allow delete: if isSelf(userId);
+      }
+
+      match /student_prefs/{prefId} {
+        allow get: if isSelf(userId) && isApprovedUser();
+        allow list: if false;
+        allow create, update: if isSelf(userId) &&
+                                 isApprovedUser() &&
+                                 prefId == 'default' &&
+                                 (!('favoriteToolIds' in incoming()) || (incoming().favoriteToolIds is list && incoming().favoriteToolIds.size() <= 60)) &&
+                                 (!('recentToolIds' in incoming()) || (incoming().recentToolIds is list && incoming().recentToolIds.size() <= 20)) &&
+                                 (!('updatedAt' in incoming()) || (incoming().updatedAt is timestamp && incoming().updatedAt <= request.time));
+        allow delete: if isSelf(userId);
+      }
+
+      // Ultra Custom Theme Studio presets (Approved Ultra / Ultra Pro / Owner Master only)
+      match /custom_themes/{themeId} {
+        allow get, list: if isSelf(userId) && isApprovedUser();
+        allow create, update: if isSelf(userId) &&
+                                 isApprovedUser() &&
+                                 incoming().userId == userId &&
+                                 incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 40 &&
+                                 (isOwnerMaster() || hasUltraSubscription(get(/databases/$(database)/documents/users/$(userId)).data));
+        allow delete: if isSelf(userId);
+      }
+
+      // Rewarded Ad Theme Unlock History (immutable once logged)
+      match /theme_reward_history/{historyId} {
+        allow get, list: if (isSelf(userId) && isApprovedUser()) || isAdmin();
+        allow create: if isSelf(userId) && isApprovedUser() && incoming().userId == userId;
+        allow update, delete: if false;
+      }
+
+      // Custom App Icon Design / Import Requests
+      match /custom_icon_requests/{reqId} {
+        allow get, list: if isSelf(userId) || isAdmin();
+        allow create: if isSelf(userId) && incoming().userId == userId;
+        allow update: if isAdmin();
+        allow delete: if isSelf(userId) || isAdmin();
+      }
+
+      // Explicit product & feature entitlements (e.g. custom_import, pro features)
+      match /entitlements/{entitlementId} {
+        allow get, list: if isSelf(userId) || isAdmin();
+        allow create, update: if isAdmin();
+        allow delete: if false;
+      }
+
+      // Custom Studio imported emblems & crafted assets
+      match /custom_emblems/{emblemId} {
+        allow get, list: if isSelf(userId) || isAdmin();
+        allow create: if isSelf(userId) && incoming().userId == userId;
+        allow update: if isSelf(userId) && incoming().userId == existing().userId;
+        allow delete: if isSelf(userId) || isAdmin();
+      }
+    }
+
+    // --- MANUAL UPI PAYMENT REQUESTS (STRICTLY APPROVED USERS + PENDING UNTIL ADMIN APPROVAL) ---
+    match /payment_requests/{reqId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      // Only APPROVED users may submit new PENDING requests — never APPROVED!
+      allow create: if isSignedIn() &&
+                       isApprovedUser() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().approvedBy == '' &&
+                       incoming().amountInr is int && incoming().amountInr > 0 &&
+                       incoming().utr is string && incoming().utr.size() >= 10 && incoming().utr.size() <= 30;
+
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // --- ATOMIC USED UTR REGISTRY (PREVENTS DUPLICATE UTR REUSE) ---
+    match /used_utrs/{utrId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && !exists(/databases/$(database)/documents/used_utrs/$(utrId));
+      allow update, delete: if false;
+    }
+
+    // --- ADMIN-CONFIGURED UPI PAYMENT SETTINGS ---
+    match /payment_config/{docId} {
+      allow get: if isApprovedUser();
+      allow list: if false;
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // --- ADMIN CONFIGURABLE SETTINGS (TOOL COSTS & PLATFORM CONFIG) ---
+    match /admin_config/{configId} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // --- ACCOUNT DELETION REQUESTS (ALLOWED FOR PENDING/UNAPPROVED USERS TOO) ---
+    match /account_deletion_requests/{reqId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status in ['PENDING', 'PROCESSING'];
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // --- REFERENCE IMAGE LIBRARY (COPYRIGHT AUDIT REGISTRY) ---
+    match /reference_assets/{assetId} {
+      allow get, list: if isApprovedUser();
+      allow create, update: if isContentManagerOrAbove();
+      allow delete: if false;
+    }
+
+    // --- SUPPORT TICKETS (ALLOWED FOR PENDING/UNAPPROVED USERS FOR SUPPORT CONTACT) ---
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSupportOrAbove());
+      allow list: if isSupportOrAbove() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && incoming().status == 'OPEN';
+      allow update: if isSupportOrAbove();
+      allow delete: if false;
+    }
+
+    // --- ADMIN BROADCAST NOTIFICATIONS ---
+    match /admin_notifications/{notifId} {
+      allow get, list: if isApprovedUser();
+      allow create, update: if isAdmin() &&
+                               incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140 &&
+                               incoming().body is string && incoming().body.size() >= 4 && incoming().body.size() <= 1000 &&
+                               incoming().audience in ['ALL', 'FREE', 'PRO', 'PENDING'] &&
+                               incoming().priority in ['NORMAL', 'HIGH', 'CRITICAL'] &&
+                               incoming().active is bool;
+      allow delete: if false;
+    }
+
+    // --- IMMUTABLE SECURITY & PAYMENT AUDIT LOGS ---
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isSupportOrAbove() || isOwnerMaster();
+      allow update, delete: if false;
+    }
+
+    // --- REFERRAL CODE DIRECTORY (APPROVED USERS ONLY) ---
+    match /referral_codes/{code} {
+      allow get: if isApprovedUser();
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                       isApprovedUser() &&
+                       code.matches('^AERO-[A-Z2-9]{6}$') &&
+                       incoming().code == code &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().ownerAlias is string && incoming().ownerAlias.size() <= 60 &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+
+    // --- IMMUTABLE ONE-TIME REFERRAL REDEMPTION RECORDS (APPROVED USERS ONLY) ---
+    match /referral_records/{inviteeUid} {
+      allow get: if isSignedIn() && isApprovedUser() && (
+        request.auth.uid == inviteeUid ||
+        existing().inviterUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && isApprovedUser() && (
+          resource.data.inviterUid == request.auth.uid ||
+          resource.data.inviteeUid == request.auth.uid
+        )
+      );
+      allow create: if isSignedIn() &&
+                       isApprovedUser() &&
+                       request.auth.uid == inviteeUid &&
+                       incoming().inviteeUid == request.auth.uid &&
+                       incoming().inviterUid is string &&
+                       incoming().inviterUid.size() > 0 &&
+                       incoming().inviterUid != request.auth.uid &&
+                       incoming().referralCode is string &&
+                       incoming().referralCode.matches('^AERO-[A-Z2-9]{6}$') &&
+                       exists(/databases/$(database)/documents/referral_codes/$(incoming().referralCode)) &&
+                       get(/databases/$(database)/documents/referral_codes/$(incoming().referralCode)).data.ownerUid == incoming().inviterUid &&
+                       incoming().inviteeAlias is string && incoming().inviteeAlias.size() <= 60 &&
+                       incoming().inviterAlias is string && incoming().inviterAlias.size() <= 60 &&
+                       incoming().rewardCredits is int &&
+                       incoming().rewardCredits >= 10 && incoming().rewardCredits <= 150 &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+
+    // --- SERVER-PROTECTED PERMANENT OWNER & STAFF REGISTRIES ---
+    match /owners/{ownerUid} {
+      allow get: if isSelf(ownerUid) || isOwnerMaster();
+      allow list: if isOwnerMaster();
+      allow create, update: if isSelf(ownerUid) &&
+                               isOwnerMaster() &&
+                               incoming().uid == ownerUid &&
+                               incoming().role == 'OWNER' &&
+                               incoming().active == true &&
+                               incoming().permanent == true;
+      allow delete: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSelf(adminId) || isOwnerMaster();
+      allow list: if isOwnerMaster();
+      allow create, update: if isOwnerMaster() &&
+                               adminId != request.auth.uid &&
+                               incoming().uid == adminId &&
+                               incoming().role in ['admin', 'support', 'content_manager', 'user'] &&
+                               incoming().active is bool;
+      allow delete: if false;
+    }
+
+    // --- APP ICON ORDERS (STRICT LIFECYCLE: NO CLIENT-SIDE FAKE APPROVAL OR DUPLICATE APPROVAL) ---
+    match /icon_orders/{orderId} {
+      allow get: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && isApprovedUser() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isApprovedUser() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().iconId is string &&
+                       incoming().iconId.matches('^icon_[0-9]{2}$') &&
+                       incoming().amountInr is int && incoming().amountInr > 0 &&
+                       incoming().status in ['PENDING_PAYMENT', 'PENDING_VERIFICATION'] &&
+                       incoming().paymentStatus == incoming().status &&
+                       incoming().approvalStatus == incoming().status &&
+                       incoming().approvedBy == '' &&
+                       incoming().approvedAtMs == 0;
+
+      allow update: if (
+        isAdmin() &&
+        incoming().userId == existing().userId &&
+        incoming().iconId == existing().iconId &&
+        incoming().amountInr == existing().amountInr &&
+        incoming().status in [
+          'PENDING_VERIFICATION', 'MORE_INFORMATION_REQUIRED', 'PAYMENT_REJECTED',
+          'APPROVED', 'ACTIVATION_PENDING', 'ACTIVE', 'ACTIVATION_FAILED', 'REFUNDED'
+        ] &&
+        // Prevent duplicate re-approval of already approved/active orders
+        !(existing().status in ['APPROVED', 'ACTIVATION_PENDING', 'ACTIVE'] && incoming().status == 'ACTIVATION_PENDING')
+      ) || (
+        isSignedIn() &&
+        isApprovedUser() &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().iconId == existing().iconId &&
+        incoming().amountInr == existing().amountInr &&
+        (
+          // User submitting payment verification proof (NEVER self-approving)
+          (
+            existing().status in ['PENDING_PAYMENT', 'MORE_INFORMATION_REQUIRED'] &&
+            incoming().status == 'PENDING_VERIFICATION' &&
+            incoming().paymentStatus == 'PENDING_VERIFICATION' &&
+            incoming().approvalStatus == 'PENDING_VERIFICATION' &&
+            incoming().approvedBy == '' &&
+            incoming().approvedAtMs == 0 &&
+            incoming().transactionReference is string &&
+            incoming().transactionReference.size() >= 10 &&
+            incoming().transactionReference.size() <= 30
+          ) || (
+            // Android client confirming real launcher icon activation outcome (entitlement already verified)
+            existing().status in ['ACTIVATION_PENDING', 'APPROVED', 'ACTIVATION_FAILED'] &&
+            incoming().status in ['ACTIVE', 'ACTIVATION_FAILED'] &&
+            incoming().paymentStatus == existing().paymentStatus &&
+            incoming().approvalStatus == existing().approvalStatus &&
+            incoming().approvedBy == existing().approvedBy &&
+            incoming().transactionReference == existing().transactionReference &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activationError', 'activatedAtMs', 'updatedAt'])
+          )
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // --- APP ICON ENTITLEMENTS (IDEMPOTENT {uid}_{iconId}; ADMIN/BACKEND WRITE ONLY) ---
+    match /icon_entitlements/{entitlementId} {
+      allow get: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, update: if isAdmin() &&
+                               incoming().userId is string && incoming().userId.size() > 0 &&
+                               incoming().iconId is string && incoming().iconId.matches('^icon_[0-9]{2}$') &&
+                               incoming().status in ['ACTIVE', 'REVOKED', 'REFUNDED'];
+      allow delete: if false;
+    }
+
+    // --- SYNCHRONIZED 50-ICON CATALOG ---
+    match /icon_catalog/{iconId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isContentManagerOrAbove();
+      allow delete: if false;
+    }
+
+    // --- PAYMENT VERIFICATIONS (SEPARATE FROM ORDER CREATION; ADMIN APPROVES ONLY) ---
+    match /payment_verifications/{orderId} {
+      allow get: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isApprovedUser() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING_VERIFICATION' &&
+                       incoming().verifiedBy == '' &&
+                       incoming().amountInr is int && incoming().amountInr > 0 &&
+                       incoming().transactionReference is string &&
+                       incoming().transactionReference.size() >= 10 &&
+                       incoming().transactionReference.size() <= 30;
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // --- IMMUTABLE ADMIN SECURITY & ICON ACTIVATION AUDIT LOGS ---
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isSupportOrAbove() || isOwnerMaster();
+      allow update, delete: if false;
+    }
+
+    // --- BACKEND-ONLY ADMIN SECURITY STATE (RATE LIMITING & HASHED CONFIG — ZERO CLIENT ACCESS) ---
+    match /admin_security_state/{docId} {
+      allow read, write: if false;
+    }
+
+    // --- CUSTOM STUDIO EMBLEMS (UID-BASED OWNERSHIP) ---
+    match /custom_emblems/{emblemId} {
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // --- CUSTOM ICON REQUESTS (UID-BASED OWNERSHIP) ---
+    match /custom_icon_requests/{reqId} {
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAdmin();
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+  }
+}

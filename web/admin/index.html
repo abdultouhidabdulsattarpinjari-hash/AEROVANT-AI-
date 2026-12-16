@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight_pro" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#070B19" />
+  <title>AEROVANT AI Tools — Secure Admin Portal (/admin)</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    .admin-shell { max-width: 1120px; margin: 0 auto; padding: 32px 20px 72px; }
+    .admin-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; }
+    .admin-card { background: var(--surface, #0f172a); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 18px; padding: 20px; margin-bottom: 18px; }
+    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .admin-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .badge-ok { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); }
+    .badge-warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.4); }
+    .badge-info { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); }
+    .badge-danger { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.4); }
+    .admin-input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.85); color: #f8fafc; font-size: 14px; margin-top: 6px; margin-bottom: 12px; box-sizing: border-box; }
+    .admin-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .order-item { border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 14px; padding: 14px; margin-bottom: 12px; background: rgba(15, 23, 42, 0.55); transition: border-color 180ms ease; }
+    .order-item.is-pending { border-color: rgba(251, 191, 36, 0.45); }
+    .order-item.is-active { border-color: rgba(52, 211, 153, 0.45); }
+    .order-item.is-syncing { border-color: rgba(56, 189, 248, 0.45); }
+    .order-meta { font-size: 12px; color: #94a3b8; line-height: 1.6; }
+    .hidden { display: none !important; }
+    .audit-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .audit-table th, .audit-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.16); }
+    .audit-table th { color: #38bdf8; text-transform: uppercase; font-size: 11px; letter-spacing: 0.04em; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span class="brand-text">
+          <strong>AEROVANT ADMIN</strong>
+          <small>Protected Control Portal</small>
+        </span>
+      </a>
+      <div class="nav-actions">
+        <span id="sessionTimerBadge" class="admin-badge badge-warn">Session Locked</span>
+        <button type="button" id="lockSessionBtn" class="btn btn-outline btn-sm hidden">Lock Session</button>
+        <button type="button" id="signOutBtn" class="btn btn-outline btn-sm hidden">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="admin-shell">
+    <div class="admin-header">
+      <div>
+        <h1>Secure Admin Control Portal</h1>
+        <p class="muted">
+          Firebase Authentication + Backend Role Verification + Re-Authentication + Rate Limiting + Instant Icon Activation.
+        </p>
+      </div>
+      <div class="admin-row">
+        <span id="roleBadge" class="admin-badge badge-warn">Role: Unverified</span>
+        <span id="mfaBadge" class="admin-badge badge-warn">MFA: Checking</span>
+      </div>
+    </div>
+
+    <div id="statusAlert" class="admin-card hidden" role="alert"></div>
+
+    <!-- Step 1: Firebase Configuration & Auth Gate -->
+    <section id="authGateSection" class="admin-card">
+      <h2>1. Privileged Firebase Sign-In &amp; Re-Authentication</h2>
+      <p class="muted">
+        Only backend-verified <strong>Owner</strong> and <strong>Admin</strong> Firebase accounts may unlock this portal.
+        Passwords are verified strictly on the server using scrypt hashing — zero credentials are stored in client JavaScript.
+      </p>
+
+      <div id="firebaseNotReadyNotice" class="order-item">
+        <strong>Firebase Hosting / Runtime Configuration:</strong>
+        <p class="order-meta">
+          When hosted on Firebase Hosting with <code>/__/firebase/init.js</code> or configured via <code>window.AEROVANT_FIREBASE_CONFIG</code>,
+          this portal connects directly to Firebase Auth, Cloud Functions (<code>verifyAdminPanelAccess</code>, <code>reviewIconOrder</code>),
+          and Firestore (<code>icon_orders</code>, <code>icon_entitlements</code>, <code>payment_verifications</code>, <code>admin_audit_logs</code>).
+        </p>
+      </div>
+
+      <div class="admin-row" style="margin-bottom: 16px;">
+        <button type="button" id="googleSignInBtn" class="btn btn-primary">Sign In with Google (Firebase Auth)</button>
+      </div>
+
+      <form id="adminUnlockForm" autocomplete="off">
+        <label for="adminPasscodeInput"><strong>Admin Security Passcode (Server-Verified)</strong></label>
+        <input
+          id="adminPasscodeInput"
+          type="password"
+          class="admin-input"
+          placeholder="Enter backend-configured admin passcode (never logged or stored)"
+          autocomplete="current-password"
+          required
+        />
+        <div class="admin-row">
+          <button type="submit" id="unlockAdminBtn" class="btn btn-primary">Verify &amp; Unlock Admin Session</button>
+          <span id="rateLimitHint" class="order-meta">Rate limit protection: max 5 attempts before 5-minute lockout.</span>
+        </div>
+      </form>
+    </section>
+
+    <!-- Step 2: Unlocked Admin Workspace -->
+    <section id="adminWorkspaceSection" class="hidden">
+      <div class="admin-grid" style="margin-bottom: 18px;">
+        <div class="admin-card">
+          <h3>Pending Icon Orders</h3>
+          <strong id="metricPendingIcons" style="font-size: 28px; color: #fbbf24;">0</strong>
+          <p class="order-meta">Awaiting actual UPI settlement check</p>
+        </div>
+        <div class="admin-card">
+          <h3>Active Activated Icons</h3>
+          <strong id="metricActiveIcons" style="font-size: 28px; color: #34d399;">0</strong>
+          <p class="order-meta">Live Android launcher icons synced</p>
+        </div>
+        <div class="admin-card">
+          <h3>Pending UPI Payments</h3>
+          <strong id="metricPendingPayments" style="font-size: 28px; color: #fbbf24;">0</strong>
+          <p class="order-meta">Custom Import &amp; Themes</p>
+        </div>
+        <div class="admin-card">
+          <h3>Session Expiry</h3>
+          <strong id="metricSessionMinutes" style="font-size: 28px; color: #38bdf8;">15m</strong>
+          <p class="order-meta">Auto-locks on expiration</p>
+        </div>
+      </div>
+
+      <!-- Payment Verification Requests (Custom Import, Themes, Icons) -->
+      <div class="admin-card">
+        <div class="admin-header" style="margin-bottom: 12px;">
+          <h2>UPI Payment Verification Requests (Custom Import &amp; Themes)</h2>
+          <button type="button" id="refreshPaymentsBtn" class="btn btn-outline btn-sm">Refresh Payments</button>
+        </div>
+        <p class="order-meta" style="margin-bottom: 12px;">
+          Review manual UPI transactions. Confirm real bank settlement before approval. Approving a Custom Import request atomically writes
+          the entitlement to <code>users/{uid}/entitlements/custom_import</code>, updates <code>hasCustomImportAccess = true</code>, and unlocks Custom Import Studio in real time.
+        </p>
+        <div id="paymentRequestsContainer">
+          <p class="order-meta">No payment requests loaded yet.</p>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-header" style="margin-bottom: 12px;">
+          <h2>Icon Purchase Requests</h2>
+          <button type="button" id="refreshOrdersBtn" class="btn btn-outline btn-sm">Refresh Queue</button>
+        </div>
+        <p class="order-meta" style="margin-bottom: 12px;">
+          A screenshot or UTR alone is never automatically verified. Confirm real settlement before clicking
+          <strong>Approve Payment &amp; Activate Icon</strong>. Approval atomically marks entitlement ACTIVE and triggers instant launcher switching on the user's Android device.
+        </p>
+        <div id="iconOrdersContainer">
+          <p class="order-meta">No icon purchase requests loaded yet.</p>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <h2>Admin Activity Audit Logs</h2>
+        <div style="overflow-x: auto;">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Actor Role</th>
+                <th>Target</th>
+                <th>Summary</th>
+                <th>Severity</th>
+              </tr>
+            </thead>
+            <tbody id="auditLogsBody">
+              <tr><td colspan="5" class="order-meta">No audit entries loaded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./admin.js"></script>
+</body>
+</html>

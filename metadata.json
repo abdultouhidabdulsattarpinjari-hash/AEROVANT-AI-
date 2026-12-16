@@ -1,0 +1,6 @@
+{
+  "name": "Aerovant AI",
+  "description": "AI Super App featuring 88 productivity, creator, business, and studio tools with cloud sync, workspace history, credits, and AI chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

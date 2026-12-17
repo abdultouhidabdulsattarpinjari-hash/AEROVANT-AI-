@@ -1152,6 +1152,200 @@ class FirestoreRepository(
         }
     }
 
+    fun observeStudyProgress(userId: String): Flow<com.example.model.StudyProgressSnapshot> =
+        db.collection("users").document(userId).collection("study_progress").document("default")
+            .snapshots()
+            .map { snapshot ->
+                if (!snapshot.exists()) {
+                    com.example.model.StudyProgressSnapshot(userId = userId)
+                } else {
+                    snapshot.toObject(
+                        com.example.model.StudyProgressSnapshot::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ) ?: com.example.model.StudyProgressSnapshot(userId = userId)
+                }
+            }
+
+    suspend fun saveStudyProgress(
+        userId: String,
+        progress: com.example.model.StudyProgressSnapshot
+    ): Result<Unit> {
+        val docPath = "users/$userId/study_progress/default"
+        return try {
+            val payload = mapOf(
+                "userId" to userId,
+                "selectedSubjects" to progress.selectedSubjects.distinct().take(12),
+                "dailyStudyGoalMinutes" to progress.dailyStudyGoalMinutes.coerceIn(15, 600),
+                "reminderEnabled" to progress.reminderEnabled,
+                "reminderTimeLabel" to progress.reminderTimeLabel.take(24),
+                "completedTopicsCount" to progress.completedTopicsCount.coerceAtLeast(0),
+                "quizAveragePercent" to progress.quizAveragePercent.coerceIn(0, 100),
+                "activeStudyPlanTitle" to progress.activeStudyPlanTitle.take(120),
+                "activeStudyPlanSummary" to progress.activeStudyPlanSummary.take(400),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("users").document(userId)
+                .collection("study_progress").document("default")
+                .set(payload, SetOptions.merge())
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun logStudentToolUsage(
+        userId: String,
+        toolId: String,
+        toolName: String,
+        category: String,
+        creditsUsed: Int
+    ): Result<Unit> {
+        val docPath = "users/$userId/student_tool_usage"
+        return try {
+            db.collection("users").document(userId)
+                .collection("student_tool_usage")
+                .add(
+                    mapOf(
+                        "userId" to userId,
+                        "toolId" to toolId.take(100),
+                        "toolName" to toolName.take(150),
+                        "category" to category.take(80),
+                        "creditsUsed" to creditsUsed.coerceAtLeast(0),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // =========================================================================
+    // SECURITY AI SUITE: UID-SCOPED HISTORY, TELEMETRY & REPORTS
+    // =========================================================================
+
+    fun observeSecurityHistory(userId: String): Flow<List<com.example.model.SecurityHistoryEntry>> =
+        db.collection("users").document(userId).collection("security_history")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    com.example.model.SecurityHistoryEntry::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+            }
+
+    suspend fun saveSecurityHistory(entry: com.example.model.SecurityHistoryEntry): Result<String> {
+        val uid = requireUserId()
+        val docPath = "users/$uid/security_history"
+        return try {
+            val docRef = db.collection("users").document(uid).collection("security_history").document()
+            val payload = mapOf(
+                "userId" to uid,
+                "toolId" to entry.toolId.take(100),
+                "toolName" to entry.toolName.take(150),
+                "category" to entry.category.take(80),
+                "executionMode" to entry.executionMode.take(40),
+                "redactedInputSummary" to entry.redactedInputSummary.take(450),
+                "output" to entry.output.take(195_000),
+                "creditsUsed" to entry.creditsUsed.coerceAtLeast(0),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteSecurityHistory(entryId: String): Result<Unit> {
+        val uid = requireUserId()
+        val docPath = "users/$uid/security_history/$entryId"
+        return try {
+            db.collection("users").document(uid).collection("security_history").document(entryId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun logSecurityToolUsage(
+        userId: String,
+        toolId: String,
+        toolName: String,
+        category: String,
+        executionMode: String,
+        creditsUsed: Int
+    ): Result<Unit> {
+        val docPath = "users/$userId/security_tool_usage"
+        return try {
+            db.collection("users").document(userId)
+                .collection("security_tool_usage")
+                .add(
+                    mapOf(
+                        "userId" to userId,
+                        "toolId" to toolId.take(100),
+                        "toolName" to toolName.take(150),
+                        "category" to category.take(80),
+                        "executionMode" to executionMode.take(40),
+                        "creditsUsed" to creditsUsed.coerceAtLeast(0),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveSecurityReport(
+        title: String,
+        category: String,
+        summary: String,
+        scoreOutOf100: Int
+    ): Result<String> {
+        val uid = requireUserId()
+        val docPath = "users/$uid/security_reports"
+        return try {
+            val docRef = db.collection("users").document(uid).collection("security_reports").document()
+            docRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "title" to title.take(150),
+                    "category" to category.take(80),
+                    "summary" to summary.take(2000),
+                    "scoreOutOf100" to scoreOutOf100.coerceIn(0, 100),
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
     // =========================================================================
     // 108+ PREMIUM THEMES & CUSTOM STUDIO — ENTITLEMENT VERIFICATION
     // =========================================================================

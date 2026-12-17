@@ -1,0 +1,167 @@
+name: Android Build, Test & GitHub Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (e.g., v1.1.0) to publish APK to GitHub Releases"
+        required: false
+        default: ""
+      publish_release:
+        description: "Publish APK to GitHub Releases"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-test-verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Backend Tool Engine unit tests
+        run: node --test backend/toolEngine.test.js
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses & ensure SDK 36 packages
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          mkdir -p "$SDK_DIR/licenses"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+          sdkmanager "platforms;android-36.1" || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Bootstrap debug keystore & .env
+        run: |
+          chmod +x gradlew
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
+      - name: Run Android JVM unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Assemble Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Validate Debug APK integrity & stage artifacts
+        run: |
+          mkdir -p release-assets
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "ERROR: Debug APK missing or empty!"
+            exit 1
+          fi
+          unzip -t "$APK_PATH" >/dev/null
+          cp "$APK_PATH" release-assets/Aerovant-AI-debug.apk
+          sha256sum release-assets/Aerovant-AI-debug.apk > release-assets/Aerovant-AI-debug.apk.sha256
+          ls -lh release-assets/
+
+      - name: Build Signed Release APK & AAB (when keystore secret is configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "No release keystore secret found; skipping release signing."
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > my-upload-key.jks
+          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          REL_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          REL_AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          if [ -n "$REL_APK" ] && [ -s "$REL_APK" ]; then
+            unzip -t "$REL_APK" >/dev/null
+            cp "$REL_APK" release-assets/Aerovant-AI-release.apk
+            sha256sum release-assets/Aerovant-AI-release.apk > release-assets/Aerovant-AI-release.apk.sha256
+          fi
+          if [ -n "$REL_AAB" ] && [ -s "$REL_AAB" ]; then
+            cp "$REL_AAB" release-assets/Aerovant-AI-release.aab
+          fi
+          rm -f my-upload-key.jks
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerovant-ai-android-apks
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Resolve Release Tag
+        id: release_meta
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
+        run: |
+          SHOULD_RELEASE="false"
+          TAG_NAME=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            SHOULD_RELEASE="true"
+            TAG_NAME="${GITHUB_REF_NAME}"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]] && [[ "${PUBLISH_RELEASE}" == "true" ]]; then
+            SHOULD_RELEASE="true"
+            if [ -n "${INPUT_TAG:-}" ]; then
+              TAG_NAME="$INPUT_TAG"
+            else
+              TAG_NAME="v1.0.${GITHUB_RUN_NUMBER}"
+            fi
+          fi
+          echo "should_release=$SHOULD_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "tag_name=$TAG_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Publish APK to GitHub Releases
+        if: steps.release_meta.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag_name }}
+          name: "Aerovant AI ${{ steps.release_meta.outputs.tag_name }}"
+          body: |
+            Automated build, test, lint, and APK verification release for **Aerovant AI**.
+
+            ### Verification Passed
+            - `node --test backend/toolEngine.test.js`
+            - `./gradlew :app:testDebugUnitTest`
+            - `./gradlew :app:lintDebug`
+            - `./gradlew :app:assembleDebug` + ZIP integrity & SHA-256 check
+          files: release-assets/*
+          draft: false
+          prerelease: false

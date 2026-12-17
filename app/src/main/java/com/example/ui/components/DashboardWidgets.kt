@@ -319,6 +319,7 @@ fun DashboardWalletStripCard(
 fun DashboardQuickVideoStudioCard(
     hasValidHfToken: Boolean,
     onQuickGenerateVideo: (prompt: String, stylePreset: String, outputMode: String) -> Unit,
+    onOpenVideoEditor: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -487,6 +488,22 @@ fun DashboardQuickVideoStudioCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Generate Cinema Video", fontWeight = FontWeight.Bold)
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onOpenVideoEditor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("dashboard_open_pro_video_editor_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, AerovantCyan.copy(alpha = 0.5f))
+                    ) {
+                        Icon(Icons.Rounded.MovieCreation, contentDescription = null, tint = AerovantCyan, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Open Pro Video Editor (Timeline & VFX)", color = AerovantCyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -542,13 +559,13 @@ fun DashboardStudentZoneCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Student Zone • 55 AI Tools",
+                        text = "Student Zone • 100 AI Tools",
                         style = MaterialTheme.typography.titleSmall,
                         color = colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Tutoring, math solver, exam prep & flashcards",
+                        text = "10 categories: Math, Coding, Science, Exam Prep & Study Tracker",
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant,
                         fontSize = 11.sp
@@ -566,6 +583,66 @@ fun DashboardStudentZoneCard(
                 colors = ButtonDefaults.buttonColors(containerColor = AerovantViolet, contentColor = Color.White)
             ) {
                 Text("Open →", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun DashboardSuitesQuickRow(
+    onOpenSecuritySuite: () -> Unit,
+    onOpenCollegeRights: () -> Unit,
+    onOpenVideoEditor: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            onClick = onOpenSecuritySuite,
+            shape = RoundedCornerShape(14.dp),
+            color = colorScheme.surface,
+            border = BorderStroke(1.dp, AerovantEmerald.copy(alpha = 0.45f)),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("dashboard_open_security_suite")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Security AI", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colorScheme.onSurface)
+                Text("100 Tools", fontSize = 10.sp, color = AerovantEmerald, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Surface(
+            onClick = onOpenCollegeRights,
+            shape = RoundedCornerShape(14.dp),
+            color = colorScheme.surface,
+            border = BorderStroke(1.dp, AerovantViolet.copy(alpha = 0.45f)),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("dashboard_open_college_rights")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Rights AI", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colorScheme.onSurface)
+                Text("20 Legal Tools", fontSize = 10.sp, color = AerovantViolet, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Surface(
+            onClick = onOpenVideoEditor,
+            shape = RoundedCornerShape(14.dp),
+            color = colorScheme.surface,
+            border = BorderStroke(1.dp, AerovantCyan.copy(alpha = 0.45f)),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("dashboard_open_video_editor")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("Video Editor", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colorScheme.onSurface)
+                Text("Timeline • VFX", fontSize = 10.sp, color = AerovantCyan, fontWeight = FontWeight.SemiBold)
             }
         }
     }

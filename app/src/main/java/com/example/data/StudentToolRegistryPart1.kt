@@ -12,7 +12,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_concept_simplifier",
         name = "Concept Simplifier",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.AI_LEARNING,
         description = "Break down tough academic topics into crystal-clear explanations with everyday analogies.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -32,7 +32,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_step_by_step_tutor",
         name = "Step-by-Step Topic Tutor",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.AI_LEARNING,
         description = "Guided Socratic mini-lesson that teaches a topic progressively from basics to mastery.",
         defaultCreditCost = 3,
         inputs = listOf(
@@ -52,7 +52,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_chapter_summarizer",
         name = "Smart Chapter Summarizer",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.NOTES_DOCUMENTS,
         description = "Condense long chapters, articles, or study material into structured bullet points and key takeaways.",
         defaultCreditCost = 3,
         supportsImageInput = true,
@@ -73,7 +73,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_flashcard_builder",
         name = "Flashcard Deck Builder",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.NOTES_DOCUMENTS,
         description = "Turn any topic or study notes into high-retention active recall flashcards.",
         defaultCreditCost = 2,
         supportsImageInput = true,
@@ -94,7 +94,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_mindmap_outline",
         name = "Mind Map & Outline Generator",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.NOTES_DOCUMENTS,
         description = "Organize complex topics into a clear visual text hierarchy showing how subtopics connect.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -114,7 +114,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_notes_cleaner",
         name = "Lecture Notes Cleaner",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.NOTES_DOCUMENTS,
         description = "Transform messy, rushed class notes into clean, well-organized revision guides.",
         defaultCreditCost = 2,
         supportsImageInput = true,
@@ -135,7 +135,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_photo_notes_explainer",
         name = "Photo & Handwritten Notes Explainer",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.NOTES_DOCUMENTS,
         description = "Upload a photo of textbook pages, diagrams, or handwritten notes to extract and explain key concepts.",
         defaultCreditCost = 3,
         supportsImageInput = true,
@@ -155,7 +155,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_analogy_builder",
         name = "Analogy & Real-World Examples",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.AI_LEARNING,
         description = "Connect abstract classroom theories to vivid real-life examples and memorable analogies.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -168,7 +168,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_mnemonic_creator",
         name = "Memory Mnemonic Creator",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.AI_LEARNING,
         description = "Invent catchy acronyms, memory stories, and chunking tricks to memorize lists and sequences.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -187,7 +187,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_active_recall_coach",
         name = "Active Recall Q&A Coach",
-        category = StudentCategory.STUDY_LEARNING,
+        category = StudentCategory.AI_LEARNING,
         description = "Test your true understanding through progressive 'explain it back' prompts and feedback rubrics.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -375,7 +375,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_math_solver",
         name = "Step-by-Step Math Solver",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.MATHEMATICS,
         description = "Work through algebra, calculus, geometry, or stats problems step-by-step with clear reasoning.",
         defaultCreditCost = 3,
         supportsImageInput = true,
@@ -402,7 +402,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_physics_coach",
         name = "Physics Problem & Law Coach",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.SCIENCE,
         description = "Master mechanics, electricity, optics, and modern physics with units, free-body thinking, and intuition.",
         defaultCreditCost = 3,
         supportsImageInput = true,
@@ -422,7 +422,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_chemistry_explainer",
         name = "Chemistry Equation & Reaction Coach",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.SCIENCE,
         description = "Balance reactions, understand organic mechanisms, stoichiometry, and periodic trends step-by-step.",
         defaultCreditCost = 3,
         supportsImageInput = true,
@@ -442,7 +442,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_biology_explainer",
         name = "Biology Process & Diagram Coach",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.SCIENCE,
         description = "Understand biological pathways, anatomy, genetics, and textbook diagrams in simple visual stages.",
         defaultCreditCost = 3,
         supportsImageInput = true,
@@ -462,7 +462,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_cs_code_debugger",
         name = "CS & Code Learning Debugger",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.CODING_EDUCATION,
         description = "Understand programming errors, trace algorithms, and learn Big-O complexity without blind copy-pasting.",
         defaultCreditCost = 3,
         inputs = listOf(
@@ -482,7 +482,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_history_timeline",
         name = "History Timeline & Cause-Effect Guide",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.AI_LEARNING,
         description = "Build clear chronological timelines and analyze historical causes, turning points, and consequences.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -501,7 +501,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_geography_guide",
         name = "Geography & Climate Concept Guide",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.SCIENCE,
         description = "Learn landforms, monsoons, plate tectonics, ecosystems, and human geography with crisp comparisons.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -514,7 +514,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_economics_coach",
         name = "Economics Graph & Model Coach",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.RESEARCH_PROJECTS,
         description = "Decode microeconomics and macroeconomics shifts, elasticity, inflation, and policy impacts step-by-step.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -533,7 +533,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_english_grammar",
         name = "English Grammar & Vocabulary Coach",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.LANGUAGE_LEARNING,
         description = "Spot grammar mistakes, learn the rules behind every fix, and upgrade academic vocabulary naturally.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -552,7 +552,7 @@ internal val STUDENT_TOOLS_PART_1: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_language_tutor",
         name = "Language Learning & Translation Tutor",
-        category = StudentCategory.SUBJECT_TOOLS,
+        category = StudentCategory.LANGUAGE_LEARNING,
         description = "Translate study phrases with word-by-word breakdowns, pronunciation tips, and grammar notes.",
         defaultCreditCost = 2,
         inputs = listOf(

@@ -196,6 +196,7 @@ data class PlatformAdminConfig(
     val toolStatusOverrides: Map<String, String> = emptyMap(),
     val disabledCoreToolIds: List<String> = emptyList(),
     val disabledStudentToolIds: List<String> = emptyList(),
+    val disabledSecurityToolIds: List<String> = emptyList(),
     val disabledThemeIds: List<String> = emptyList(),
     val disabledIconIds: List<String> = emptyList(),
     val disabledProviderIds: List<String> = emptyList(),

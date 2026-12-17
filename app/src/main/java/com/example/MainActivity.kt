@@ -110,6 +110,7 @@ import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AdvancedAiLabScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.CollegeRightsScreen
 import com.example.ui.screens.ComingSoonRoadmapScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FavoritesScreen
@@ -117,7 +118,12 @@ import com.example.ui.screens.IconStoreScreen
 import com.example.ui.screens.PlansDialog
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RewardsAndMissionsScreen
+import com.example.ui.screens.SecuritySuiteScreen
 import com.example.ui.screens.StudentToolRunnerScreen
+import com.example.ui.viewmodel.CollegeRightsViewModel
+import com.example.ui.viewmodel.SecuritySuiteViewModel
+import com.example.videoeditor.VideoEditorHomeScreen
+import com.example.videoeditor.VideoEditorViewModel
 import com.example.ui.screens.StudentZoneScreen
 import com.example.ui.screens.ThemeStoreScreen
 import com.example.ui.screens.ToolDirectoryScreen
@@ -423,6 +429,9 @@ fun AerovantAppShell(mainViewModel: MainViewModel) {
         key(sessionKey) {
             val toolRunnerViewModel: ToolRunnerViewModel = viewModel()
             val studentZoneViewModel: StudentZoneViewModel = viewModel()
+            val securitySuiteViewModel: SecuritySuiteViewModel = viewModel()
+            val collegeRightsViewModel: CollegeRightsViewModel = viewModel()
+            val videoEditorViewModel: VideoEditorViewModel = viewModel()
             val chatViewModel: ChatViewModel = viewModel()
             val workspaceViewModel: WorkspaceViewModel = viewModel()
             val studentCostOverrides by studentZoneViewModel.adminCostOverrides.collectAsState()
@@ -505,7 +514,10 @@ fun AerovantAppShell(mainViewModel: MainViewModel) {
                         currentDestination != AppNavDestination.ICON_STORE &&
                         currentDestination != AppNavDestination.COMING_SOON_ROADMAP &&
                         currentDestination != AppNavDestination.REWARDS_HUB &&
-                        currentDestination != AppNavDestination.ADVANCED_AI_LAB
+                        currentDestination != AppNavDestination.ADVANCED_AI_LAB &&
+                        currentDestination != AppNavDestination.SECURITY_SUITE &&
+                        currentDestination != AppNavDestination.COLLEGE_RIGHTS &&
+                        currentDestination != AppNavDestination.VIDEO_EDITOR
 
                     Scaffold(
                         modifier = Modifier
@@ -687,6 +699,9 @@ fun AerovantAppShell(mainViewModel: MainViewModel) {
                                                 }
                                             },
                                             onOpenStudentZone = { mainViewModel.openStudentZone() },
+                                            onOpenSecuritySuite = { mainViewModel.openSecuritySuite() },
+                                            onOpenCollegeRights = { mainViewModel.openCollegeRights() },
+                                            onOpenVideoEditor = { mainViewModel.openVideoEditor() },
                                             onOpenAdvancedAiLab = { mainViewModel.openAdvancedAiLab() },
                                             onNavigateToTools = { mainViewModel.navigateTo(AppNavDestination.TOOLS) },
                                             onNavigateToChat = { mainViewModel.navigateTo(AppNavDestination.CHAT) },
@@ -733,6 +748,9 @@ fun AerovantAppShell(mainViewModel: MainViewModel) {
                                                 mainViewModel.openStudentTool(studentTool, returnDestination = AppNavDestination.TOOLS)
                                             },
                                             onOpenStudentZone = { mainViewModel.openStudentZone() },
+                                            onOpenSecuritySuite = { mainViewModel.openSecuritySuite() },
+                                            onOpenCollegeRights = { mainViewModel.openCollegeRights() },
+                                            onOpenVideoEditor = { mainViewModel.openVideoEditor() },
                                             studentCostOverrides = studentCostOverrides,
                                             showBannerAds = userWallet.shouldShowBannerAds(),
                                             onRemoveAds = { showPlansDialog = true },
@@ -759,7 +777,37 @@ fun AerovantAppShell(mainViewModel: MainViewModel) {
                                             onOpenStudentTool = { studentTool ->
                                                 mainViewModel.openStudentTool(studentTool, returnDestination = AppNavDestination.STUDENT_ZONE)
                                             },
+                                            onOpenCollegeRights = { mainViewModel.openCollegeRights() },
+                                            disabledToolIds = platformConfig.disabledStudentToolIds.toSet(),
                                             onNavigateToPlans = { showPlansDialog = true },
+                                            onBack = { mainViewModel.navigateTo(AppNavDestination.DASHBOARD) }
+                                        )
+                                    }
+
+                                    AppNavDestination.SECURITY_SUITE -> {
+                                        SecuritySuiteScreen(
+                                            userWallet = userWallet,
+                                            viewModel = securitySuiteViewModel,
+                                            disabledToolIds = platformConfig.disabledSecurityToolIds.toSet(),
+                                            onOpenCollegeRights = { mainViewModel.openCollegeRights() },
+                                            onBack = { mainViewModel.navigateTo(AppNavDestination.DASHBOARD) }
+                                        )
+                                    }
+
+                                    AppNavDestination.COLLEGE_RIGHTS -> {
+                                        CollegeRightsScreen(
+                                            userWallet = userWallet,
+                                            viewModel = collegeRightsViewModel,
+                                            onBack = { mainViewModel.navigateTo(AppNavDestination.DASHBOARD) }
+                                        )
+                                    }
+
+                                    AppNavDestination.VIDEO_EDITOR -> {
+                                        VideoEditorHomeScreen(
+                                            userWallet = userWallet,
+                                            hasOwnerMasterAccess = hasOwnerMasterAccess,
+                                            viewModel = videoEditorViewModel,
+                                            onUpgradePlan = { showPlansDialog = true },
                                             onBack = { mainViewModel.navigateTo(AppNavDestination.DASHBOARD) }
                                         )
                                     }

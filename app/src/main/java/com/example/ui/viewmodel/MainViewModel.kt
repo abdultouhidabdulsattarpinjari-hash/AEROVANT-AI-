@@ -112,7 +112,10 @@ enum class AppNavDestination {
     ICON_STORE,
     COMING_SOON_ROADMAP,
     REWARDS_HUB,
-    ADVANCED_AI_LAB
+    ADVANCED_AI_LAB,
+    SECURITY_SUITE,
+    COLLEGE_RIGHTS,
+    VIDEO_EDITOR
 }
 
 enum class AppLanguage(val code: String, val displayName: String, val isRtl: Boolean) {
@@ -950,6 +953,24 @@ class MainViewModel(
     fun openAdvancedAiLab() {
         if (!requireApprovedForSignedInAction()) return
         _currentDestination.value = AppNavDestination.ADVANCED_AI_LAB
+        _feedbackCue.tryEmit(StudyFeedbackCue.TOOL_OPEN)
+    }
+
+    fun openSecuritySuite() {
+        if (!requireApprovedForSignedInAction()) return
+        _currentDestination.value = AppNavDestination.SECURITY_SUITE
+        _feedbackCue.tryEmit(StudyFeedbackCue.TOOL_OPEN)
+    }
+
+    fun openCollegeRights() {
+        if (!requireApprovedForSignedInAction()) return
+        _currentDestination.value = AppNavDestination.COLLEGE_RIGHTS
+        _feedbackCue.tryEmit(StudyFeedbackCue.TOOL_OPEN)
+    }
+
+    fun openVideoEditor() {
+        if (!requireApprovedForSignedInAction()) return
+        _currentDestination.value = AppNavDestination.VIDEO_EDITOR
         _feedbackCue.tryEmit(StudyFeedbackCue.TOOL_OPEN)
     }
 

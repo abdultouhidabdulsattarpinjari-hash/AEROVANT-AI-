@@ -72,6 +72,7 @@ import com.example.ui.components.DashboardEmptySearchCard
 import com.example.ui.components.DashboardQuickVideoStudioCard
 import com.example.ui.components.DashboardRewardsAndMissionsSection
 import com.example.ui.components.DashboardStudentZoneCard
+import com.example.ui.components.DashboardSuitesQuickRow
 import com.example.ui.components.DashboardToolGridRow
 import com.example.ui.components.DashboardToolsSearchAndFilterBar
 import com.example.ui.components.DashboardWalletStripCard
@@ -100,6 +101,9 @@ fun DashboardScreen(
     onOpenTool: (ToolDefinition) -> Unit,
     onQuickGenerateVideo: (prompt: String, stylePreset: String, outputMode: String) -> Unit,
     onOpenStudentZone: () -> Unit = {},
+    onOpenSecuritySuite: () -> Unit = {},
+    onOpenCollegeRights: () -> Unit = {},
+    onOpenVideoEditor: () -> Unit = {},
     onOpenAdvancedAiLab: () -> Unit = {},
     onNavigateToTools: () -> Unit,
     onNavigateToChat: () -> Unit,
@@ -568,9 +572,15 @@ fun DashboardScreen(
                     )
                     DashboardQuickVideoStudioCard(
                         hasValidHfToken = hasValidHfToken,
-                        onQuickGenerateVideo = onQuickGenerateVideo
+                        onQuickGenerateVideo = onQuickGenerateVideo,
+                        onOpenVideoEditor = onOpenVideoEditor
                     )
                     DashboardStudentZoneCard(onOpenStudentZone = onOpenStudentZone)
+                    DashboardSuitesQuickRow(
+                        onOpenSecuritySuite = onOpenSecuritySuite,
+                        onOpenCollegeRights = onOpenCollegeRights,
+                        onOpenVideoEditor = onOpenVideoEditor
+                    )
                 }
             }
 

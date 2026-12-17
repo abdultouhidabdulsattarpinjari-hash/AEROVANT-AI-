@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.SecurityToolRegistry
 import com.example.data.StudentToolRegistry
 import com.example.data.ToolRegistry
 import com.example.model.AdminRole
@@ -74,55 +75,112 @@ private const val CATALOG_PAGE_SIZE = 10
 fun AdminSectionAiTools(
     platformConfig: PlatformAdminConfig,
     onRequestConfirm: (PendingSensitiveAction) -> Unit,
-    onToggleCoreTool: (toolId: String, toolName: String, disable: Boolean) -> Unit
+    onToggleCoreTool: (toolId: String, toolName: String, disable: Boolean) -> Unit,
+    onToggleSecurityTool: (toolId: String, toolName: String, disable: Boolean) -> Unit = { _, _, _ -> }
 ) {
     val colorScheme = MaterialTheme.colorScheme
     var search by remember { mutableStateOf("") }
     var page by remember { mutableIntStateOf(0) }
-    val allTools = remember { ToolRegistry.allTools }
-    val disabledSet = remember(platformConfig.disabledCoreToolIds) { platformConfig.disabledCoreToolIds.toSet() }
+    var showSecuritySuite by remember { mutableStateOf(false) }
 
-    val filtered = remember(allTools, search) {
-        val q = search.trim()
-        if (q.isBlank()) allTools else allTools.filter { it.name.contains(q, true) || it.category.displayName.contains(q, true) }
-    }
-    val paged = remember(filtered, page) {
-        val safePage = page.coerceIn(0, ((filtered.size - 1).coerceAtLeast(0)) / CATALOG_PAGE_SIZE)
-        filtered.drop(safePage * CATALOG_PAGE_SIZE).take(CATALOG_PAGE_SIZE)
-    }
+    val allCoreTools = remember { ToolRegistry.allTools }
+    val allSecurityTools = remember { SecurityToolRegistry.allTools }
+    val disabledCoreSet = remember(platformConfig.disabledCoreToolIds) { platformConfig.disabledCoreToolIds.toSet() }
+    val disabledSecSet = remember(platformConfig.disabledSecurityToolIds) { platformConfig.disabledSecurityToolIds.toSet() }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AdminSectionHeader(
             sectionNumber = 8,
             title = "AI Tools Management",
-            subtitle = "Enable, disable, or audit all ${allTools.size} core AI tools with live Firestore overrides.",
-            badge = "${allTools.size - disabledSet.size} Live"
+            subtitle = "Enable, disable, or audit ${allCoreTools.size} Core & ${allSecurityTools.size} Security AI tools with live Firestore overrides.",
+            badge = if (showSecuritySuite) "${allSecurityTools.size - disabledSecSet.size} Sec Live" else "${allCoreTools.size - disabledCoreSet.size} Core Live"
         )
-        AdminSearchBox(value = search, onValueChange = { search = it; page = 0 }, placeholder = "Search core AI tools...", testTag = "admin_core_tools_search")
-        AdminPaginationBar(currentPage = page, totalItems = filtered.size, pageSize = CATALOG_PAGE_SIZE, onPageChange = { page = it })
 
-        paged.forEach { tool ->
-            val isEnabled = tool.id !in disabledSet
-            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = colorScheme.surface), border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.45f))) {
-                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(tool.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = colorScheme.onSurface)
-                        Text("${tool.category.displayName} • ${tool.creditCost} Credits • ${if (isEnabled) "LIVE" else "DISABLED"}", color = if (isEnabled) AerovantEmerald else AerovantRose, fontSize = 11.sp)
-                    }
-                    Switch(
-                        checked = isEnabled,
-                        onCheckedChange = { enableNow ->
-                            onRequestConfirm(
-                                PendingSensitiveAction(
-                                    title = if (enableNow) "Enable AI Tool" else "Disable AI Tool",
-                                    description = "${if (enableNow) "Re-enable" else "Disable"} '${tool.name}' across the application?",
-                                    confirmLabel = if (enableNow) "Enable" else "Disable",
-                                    isDestructive = !enableNow,
-                                    onConfirm = { onToggleCoreTool(tool.id, tool.name, !enableNow) }
-                                )
-                            )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !showSecuritySuite,
+                onClick = { showSecuritySuite = false; page = 0 },
+                label = { Text("Core AI (${allCoreTools.size})", fontSize = 12.sp) }
+            )
+            FilterChip(
+                selected = showSecuritySuite,
+                onClick = { showSecuritySuite = true; page = 0 },
+                label = { Text("Security AI (${allSecurityTools.size})", fontSize = 12.sp) }
+            )
+        }
+
+        if (!showSecuritySuite) {
+            val filtered = remember(allCoreTools, search) {
+                val q = search.trim()
+                if (q.isBlank()) allCoreTools else allCoreTools.filter { it.name.contains(q, true) || it.category.displayName.contains(q, true) }
+            }
+            val paged = remember(filtered, page) {
+                val safePage = page.coerceIn(0, ((filtered.size - 1).coerceAtLeast(0)) / CATALOG_PAGE_SIZE)
+                filtered.drop(safePage * CATALOG_PAGE_SIZE).take(CATALOG_PAGE_SIZE)
+            }
+            AdminSearchBox(value = search, onValueChange = { search = it; page = 0 }, placeholder = "Search core AI tools...", testTag = "admin_core_tools_search")
+            AdminPaginationBar(currentPage = page, totalItems = filtered.size, pageSize = CATALOG_PAGE_SIZE, onPageChange = { page = it })
+
+            paged.forEach { tool ->
+                val isEnabled = tool.id !in disabledCoreSet
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = colorScheme.surface), border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.45f))) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tool.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = colorScheme.onSurface)
+                            Text("${tool.category.displayName} • ${tool.creditCost} Credits • ${if (isEnabled) "LIVE" else "DISABLED"}", color = if (isEnabled) AerovantEmerald else AerovantRose, fontSize = 11.sp)
                         }
-                    )
+                        Switch(
+                            checked = isEnabled,
+                            onCheckedChange = { enableNow ->
+                                onRequestConfirm(
+                                    PendingSensitiveAction(
+                                        title = if (enableNow) "Enable AI Tool" else "Disable AI Tool",
+                                        description = "${if (enableNow) "Re-enable" else "Disable"} '${tool.name}' across the application?",
+                                        confirmLabel = if (enableNow) "Enable" else "Disable",
+                                        isDestructive = !enableNow,
+                                        onConfirm = { onToggleCoreTool(tool.id, tool.name, !enableNow) }
+                                    )
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        } else {
+            val filteredSec = remember(allSecurityTools, search) {
+                val q = search.trim()
+                if (q.isBlank()) allSecurityTools else allSecurityTools.filter { it.name.contains(q, true) || it.category.displayName.contains(q, true) }
+            }
+            val pagedSec = remember(filteredSec, page) {
+                val safePage = page.coerceIn(0, ((filteredSec.size - 1).coerceAtLeast(0)) / CATALOG_PAGE_SIZE)
+                filteredSec.drop(safePage * CATALOG_PAGE_SIZE).take(CATALOG_PAGE_SIZE)
+            }
+            AdminSearchBox(value = search, onValueChange = { search = it; page = 0 }, placeholder = "Search 100 Security AI tools...", testTag = "admin_security_tools_search")
+            AdminPaginationBar(currentPage = page, totalItems = filteredSec.size, pageSize = CATALOG_PAGE_SIZE, onPageChange = { page = it })
+
+            pagedSec.forEach { tool ->
+                val isEnabled = tool.id !in disabledSecSet
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = colorScheme.surface), border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.45f))) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(tool.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = colorScheme.onSurface)
+                            Text("${tool.category.shortLabel} • ${tool.executionMode.label} • ${if (isEnabled) "LIVE" else "DISABLED"}", color = if (isEnabled) AerovantEmerald else AerovantRose, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = isEnabled,
+                            onCheckedChange = { enableNow ->
+                                onRequestConfirm(
+                                    PendingSensitiveAction(
+                                        title = if (enableNow) "Enable Security Tool" else "Disable Security Tool",
+                                        description = "${if (enableNow) "Enable" else "Disable"} '${tool.name}' in Security AI Suite?",
+                                        confirmLabel = if (enableNow) "Enable" else "Disable",
+                                        isDestructive = !enableNow,
+                                        onConfirm = { onToggleSecurityTool(tool.id, tool.name, !enableNow) }
+                                    )
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -230,10 +288,10 @@ fun AdminSectionStudentZone(
         AdminSectionHeader(
             sectionNumber = 10,
             title = "Student Zone Management",
-            subtitle = "Configure credit pricing and availability for all 55 Student Zone AI tools.",
-            badge = "${allStudentTools.size - disabledSet.size}/55 Active"
+            subtitle = "Configure credit pricing and availability for all ${allStudentTools.size} Student Zone AI tools.",
+            badge = "${allStudentTools.size - disabledSet.size}/${allStudentTools.size} Active"
         )
-        AdminSearchBox(value = search, onValueChange = { search = it; page = 0 }, placeholder = "Search 55 Student Zone tools...", testTag = "admin_student_zone_search")
+        AdminSearchBox(value = search, onValueChange = { search = it; page = 0 }, placeholder = "Search ${allStudentTools.size} Student Zone tools...", testTag = "admin_student_zone_search")
         AdminPaginationBar(currentPage = page, totalItems = filtered.size, pageSize = CATALOG_PAGE_SIZE, onPageChange = { page = it })
 
         paged.forEach { tool ->

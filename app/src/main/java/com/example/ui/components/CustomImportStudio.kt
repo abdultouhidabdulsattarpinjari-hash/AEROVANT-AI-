@@ -378,33 +378,35 @@ fun CustomImportStudio(
         errorMessage = null
         scope.launch {
             try {
-                val finalBmp = renderCompositeEmblem(
-                    source = currentDraft.bitmap,
-                    bgColor = if (preserveTransparency) Color.Transparent else Color(bgHex),
-                    scale = scaleFactor,
-                    offX = offsetX,
-                    offY = offsetY,
-                    targetSize = 512
-                )
+                val (localFile, previewB64) = withContext(Dispatchers.IO) {
+                    val finalBmp = renderCompositeEmblem(
+                        source = currentDraft.bitmap,
+                        bgColor = if (preserveTransparency) Color.Transparent else Color(bgHex),
+                        scale = scaleFactor,
+                        offX = offsetX,
+                        offY = offsetY,
+                        targetSize = 512
+                    )
 
-                // Save to local app storage
-                val dir = File(context.filesDir, "custom_emblems").apply { if (!exists()) mkdirs() }
+                    val dir = File(context.filesDir, "custom_emblems").apply { if (!exists()) mkdirs() }
+                    val trimmedName = emblemName.trim().ifBlank { "Custom Emblem" }
+                    val existingMatch = customImportedEmblems.firstOrNull { it.name.equals(trimmedName, ignoreCase = true) }
+                    val emblemId = existingMatch?.id ?: "emblem_${System.currentTimeMillis()}"
+                    val file = File(dir, "$emblemId.png")
+                    FileOutputStream(file).use { out ->
+                        finalBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+
+                    val thumbBmp = Bitmap.createScaledBitmap(finalBmp, 96, 96, true)
+                    val thumbBytes = ByteArrayOutputStream().use { baos ->
+                        thumbBmp.compress(Bitmap.CompressFormat.PNG, 90, baos)
+                        baos.toByteArray()
+                    }
+                    file to Base64.encodeToString(thumbBytes, Base64.NO_WRAP)
+                }
+
                 val trimmedName = emblemName.trim().ifBlank { "Custom Emblem" }
-                val existingMatch = customImportedEmblems.firstOrNull { it.name.equals(trimmedName, ignoreCase = true) }
-                val emblemId = existingMatch?.id ?: "emblem_${System.currentTimeMillis()}"
-                val localFile = File(dir, "$emblemId.png")
-                FileOutputStream(localFile).use { out ->
-                    finalBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-                }
-
-                // Create Base64 thumbnail
-                val thumbBmp = Bitmap.createScaledBitmap(finalBmp, 96, 96, true)
-                val thumbBytes = ByteArrayOutputStream().use { baos ->
-                    thumbBmp.compress(Bitmap.CompressFormat.PNG, 90, baos)
-                    baos.toByteArray()
-                }
-                val previewB64 = Base64.encodeToString(thumbBytes, Base64.NO_WRAP)
-
+                val emblemId = localFile.nameWithoutExtension
                 val effectiveUid = wallet?.userId?.ifBlank { null }
                     ?: com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
 
@@ -436,8 +438,9 @@ fun CustomImportStudio(
                     statusMessage = "Emblem '$trimmedName' saved to My Custom Emblems."
                 }
             } catch (e: Exception) {
-                isProcessing = false
                 errorMessage = "Failed to save emblem: ${e.message}"
+            } finally {
+                isProcessing = false
             }
         }
     }

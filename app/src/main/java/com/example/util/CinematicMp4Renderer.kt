@@ -271,7 +271,7 @@ object CinematicMp4Renderer {
         val matrix = Matrix()
 
         val softwareScenes = scenes.map { bmp ->
-            if (bmp.config == Bitmap.Config.HARDWARE) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && bmp.config == Bitmap.Config.HARDWARE) {
                 bmp.copy(Bitmap.Config.ARGB_8888, false) to true
             } else {
                 bmp to false
@@ -394,7 +394,7 @@ object CinematicMp4Renderer {
         val yuvBuffer = ByteArray(safeW * safeH * 3 / 2)
 
         val softwareScenes = scenes.map { bmp ->
-            if (bmp.config == Bitmap.Config.HARDWARE) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && bmp.config == Bitmap.Config.HARDWARE) {
                 bmp.copy(Bitmap.Config.ARGB_8888, false) to true
             } else {
                 bmp to false

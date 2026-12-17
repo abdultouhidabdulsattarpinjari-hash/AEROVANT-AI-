@@ -441,6 +441,67 @@ service cloud.firestore {
         allow update: if isSelf(userId) && incoming().userId == existing().userId;
         allow delete: if isSelf(userId) || isAdmin();
       }
+
+      // Student Zone Study Progress & Topic Tracking
+      match /study_progress/{docId} {
+        allow get: if isSelf(userId) && isApprovedUser();
+        allow list: if false;
+        allow create, update: if isSelf(userId) && isApprovedUser() && docId == 'default';
+        allow delete: if isSelf(userId);
+      }
+
+      // Student Zone & College Rights Tool Usage Logs (append-only)
+      match /student_tool_usage/{usageId} {
+        allow get, list: if (isSelf(userId) && isApprovedUser()) || isAdmin();
+        allow create: if isSelf(userId) &&
+                         isApprovedUser() &&
+                         incoming().userId == userId &&
+                         incoming().toolId is string && incoming().toolId.size() <= 100 &&
+                         incoming().creditsUsed is int && incoming().creditsUsed >= 0;
+        allow update, delete: if false;
+      }
+
+      // Security AI Suite History (secret-redacted reports)
+      match /security_history/{historyId} {
+        allow get, list: if isSelf(userId) && isApprovedUser();
+        allow create: if isSelf(userId) &&
+                         isApprovedUser() &&
+                         incoming().userId == userId &&
+                         incoming().toolId is string && incoming().toolId.size() <= 100 &&
+                         incoming().output is string && incoming().output.size() <= 200000;
+        allow update: if false;
+        allow delete: if isSelf(userId);
+      }
+
+      // Security AI Suite Usage Telemetry (append-only)
+      match /security_tool_usage/{usageId} {
+        allow get, list: if (isSelf(userId) && isApprovedUser()) || isAdmin();
+        allow create: if isSelf(userId) &&
+                         isApprovedUser() &&
+                         incoming().userId == userId &&
+                         incoming().toolId is string && incoming().toolId.size() <= 100 &&
+                         incoming().creditsUsed is int && incoming().creditsUsed >= 0;
+        allow update, delete: if false;
+      }
+
+      // Device Readiness Snapshots & Security Reports
+      match /security_reports/{reportId} {
+        allow get, list: if isSelf(userId) && isApprovedUser();
+        allow create: if isSelf(userId) &&
+                         isApprovedUser() &&
+                         incoming().userId == userId &&
+                         incoming().scoreOutOf100 is int &&
+                         incoming().scoreOutOf100 >= 0 && incoming().scoreOutOf100 <= 100;
+        allow update: if false;
+        allow delete: if isSelf(userId);
+      }
+
+      // Video Editor Project Metadata Sync (UID-scoped)
+      match /video_projects/{projectId} {
+        allow get, list: if isSelf(userId) && isApprovedUser();
+        allow create, update: if isSelf(userId) && isApprovedUser() && incoming().userId == userId;
+        allow delete: if isSelf(userId);
+      }
     }
 
     // --- MANUAL UPI PAYMENT REQUESTS (STRICTLY APPROVED USERS + PENDING UNTIL ADMIN APPROVAL) ---

@@ -680,6 +680,20 @@ fun AdminScreen(
                                     )?.onSuccess { onShowMessage(it) }
                                         ?.onFailure { onShowMessage(it.message ?: "Update failed.") }
                                 }
+                            },
+                            onToggleSecurityTool = { id, name, disable ->
+                                scope.launch {
+                                    commerceRepo?.toggleCatalogDisabledId(
+                                        configField = "disabledSecurityToolIds",
+                                        itemId = id,
+                                        itemName = name,
+                                        currentlyDisabledIds = platformConfig.disabledSecurityToolIds,
+                                        disable = disable,
+                                        actorUid = actorUid,
+                                        actorRole = adminRole
+                                    )?.onSuccess { onShowMessage(it) }
+                                        ?.onFailure { onShowMessage(it.message ?: "Update failed.") }
+                                }
                             }
                         )
 

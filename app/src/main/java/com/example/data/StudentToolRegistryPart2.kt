@@ -12,7 +12,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_essay_architect",
         name = "Essay Outline & Thesis Architect",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.RESEARCH_PROJECTS,
         description = "Craft a strong thesis statement and structured paragraph outline so you write better essays yourself.",
         defaultCreditCost = 3,
         inputs = listOf(
@@ -32,7 +32,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_research_question",
         name = "Research Topic & Question Refiner",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.RESEARCH_PROJECTS,
         description = "Narrow a broad idea into a focused, researchable academic question with methodology suggestions.",
         defaultCreditCost = 3,
         inputs = listOf(
@@ -45,7 +45,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_paragraph_improver",
         name = "Academic Paragraph Coach",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.RESEARCH_PROJECTS,
         description = "Get constructive line-by-line feedback on clarity, flow, and coherence while preserving your own voice.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -64,7 +64,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_lit_review_organizer",
         name = "Literature Review Organizer",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.RESEARCH_PROJECTS,
         description = "Synthesize notes from your real sources into thematic clusters, agreements, and research gaps.",
         defaultCreditCost = 3,
         inputs = listOf(
@@ -77,7 +77,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_citation_helper",
         name = "Citation & Reference Formatter",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.RESEARCH_PROJECTS,
         description = "Format citations you provide into APA, MLA, Chicago, or IEEE styles—without inventing missing source data.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -96,7 +96,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_lab_report_coach",
         name = "Lab Report Structure Coach",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.RESEARCH_PROJECTS,
         description = "Structure scientific lab reports (Hypothesis, Method, Error Analysis, Conclusion) from your real experiment data.",
         defaultCreditCost = 3,
         inputs = listOf(
@@ -109,7 +109,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_debate_builder",
         name = "Speech & Debate Argument Builder",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.RESEARCH_PROJECTS,
         description = "Prepare structured speeches, debate arguments, rebuttals, and balanced counter-perspectives.",
         defaultCreditCost = 3,
         inputs = listOf(
@@ -129,7 +129,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_reading_comprehension",
         name = "Reading Comprehension Breakdown",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.NOTES_DOCUMENTS,
         description = "Unpack dense academic passages, identify tone/inference, and practice comprehension questions.",
         defaultCreditCost = 2,
         supportsImageInput = true,
@@ -143,7 +143,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_book_summary",
         name = "Book & Article Critical Summary",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.NOTES_DOCUMENTS,
         description = "Analyze themes, characters, arguments, and discussion questions for assigned readings and literature.",
         defaultCreditCost = 2,
         inputs = listOf(
@@ -156,7 +156,7 @@ internal val STUDENT_TOOLS_PART_2: List<StudentToolDefinition> = listOf(
     StudentToolDefinition(
         id = "student_paraphrase_coach",
         name = "Plagiarism-Safe Paraphrase Coach",
-        category = StudentCategory.WRITING_RESEARCH,
+        category = StudentCategory.LANGUAGE_LEARNING,
         description = "Learn how to express ideas in original academic language with proper attribution reminders.",
         defaultCreditCost = 2,
         inputs = listOf(

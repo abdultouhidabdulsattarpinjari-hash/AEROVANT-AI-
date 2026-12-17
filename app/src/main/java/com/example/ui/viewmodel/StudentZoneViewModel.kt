@@ -15,6 +15,7 @@ import com.example.model.StudentHistoryEntry
 import com.example.model.StudentPreferences
 import com.example.model.StudentToolDefinition
 import com.example.model.StudentToolStatus
+import com.example.model.StudyProgressSnapshot
 import com.example.model.SubscriptionTier
 import com.example.model.UserEntitlementService
 import com.example.model.UserWallet
@@ -141,6 +142,9 @@ class StudentZoneViewModel(
     private val _pomodoroState = MutableStateFlow(loadSavedPomodoroState())
     val pomodoroState: StateFlow<PomodoroUiState> = _pomodoroState.asStateFlow()
 
+    private val _studyProgress = MutableStateFlow(loadSavedStudyProgress())
+    val studyProgress: StateFlow<StudyProgressSnapshot> = _studyProgress.asStateFlow()
+
     private val _latestMilestone = MutableStateFlow<StudyMilestone?>(null)
     val latestMilestone: StateFlow<StudyMilestone?> = _latestMilestone.asStateFlow()
 
@@ -165,6 +169,7 @@ class StudentZoneViewModel(
                     _history.value = emptyList()
                     _preferences.value = StudentPreferences()
                     _studentWorkspaceItems.value = emptyList()
+                    _studyProgress.value = loadSavedStudyProgress()
                 }
             }
         }
@@ -174,12 +179,14 @@ class StudentZoneViewModel(
     private var prefsJob: Job? = null
     private var workspaceJob: Job? = null
     private var costsJob: Job? = null
+    private var studyProgressJob: Job? = null
 
     private fun startObservers(uid: String) {
         historyJob?.cancel()
         prefsJob?.cancel()
         workspaceJob?.cancel()
         costsJob?.cancel()
+        studyProgressJob?.cancel()
 
         historyJob = viewModelScope.launch {
             firestoreRepo.observeStudentHistory(uid)
@@ -205,6 +212,20 @@ class StudentZoneViewModel(
             firestoreRepo.observeStudentToolCosts()
                 .catch { e -> Log.w(TAG, "Admin cost overrides observe error", e) }
                 .collect { _adminCostOverrides.value = it }
+        }
+
+        studyProgressJob = viewModelScope.launch {
+            firestoreRepo.observeStudyProgress(uid)
+                .catch { e -> Log.w(TAG, "Study progress observe error", e) }
+                .collect { remote ->
+                    val merged = if (remote.selectedSubjects.isNotEmpty() || remote.completedTopicsCount > 0) {
+                        remote
+                    } else {
+                        _studyProgress.value.copy(userId = uid)
+                    }
+                    _studyProgress.value = merged
+                    persistLocalStudyProgress(merged)
+                }
         }
     }
 
@@ -344,7 +365,7 @@ class StudentZoneViewModel(
                     Log.w(TAG, "Credit deduction warning after generation: ${deductRes.exceptionOrNull()?.message}")
                 }
 
-                // Record recent tool + user-specific study history
+                // Record recent tool + user-specific study history + usage telemetry
                 recordRecentTool(tool.id)
                 firestoreRepo.saveStudentHistory(
                     StudentHistoryEntry(
@@ -358,6 +379,14 @@ class StudentZoneViewModel(
                         creditsUsed = creditsToShowCharged
                     )
                 )
+                firestoreRepo.logStudentToolUsage(
+                    userId = uid,
+                    toolId = tool.id,
+                    toolName = tool.name,
+                    category = tool.category.displayName,
+                    creditsUsed = creditsToShowCharged
+                )
+                incrementCompletedTopics(autoSaveRemote = true)
 
                 _runState.value = StudentRunState.Success(
                     output = latestText,
@@ -511,6 +540,100 @@ class StudentZoneViewModel(
         } else {
             "$toolName\nCategory: $category | Language: $language\n========================================\n\n$content$footer"
         }
+    }
+
+    // ==================== Study Dashboard, Subjects, Reminders & Progress ====================
+
+    private fun loadSavedStudyProgress(): StudyProgressSnapshot {
+        return try {
+            val prefs = getApplication<Application>().getSharedPreferences(POMODORO_PREFS, Context.MODE_PRIVATE)
+            val subjectsRaw = prefs.getString(KEY_STUDY_SUBJECTS, "Mathematics,Science,Computer Science").orEmpty()
+            val subjects = subjectsRaw.split(",").map { it.trim() }.filter { it.isNotBlank() }.ifEmpty {
+                listOf("Mathematics", "Science")
+            }
+            StudyProgressSnapshot(
+                selectedSubjects = subjects,
+                dailyStudyGoalMinutes = prefs.getInt(KEY_STUDY_GOAL_MIN, 90).coerceIn(15, 600),
+                reminderEnabled = prefs.getBoolean(KEY_STUDY_REMINDER_ENABLED, false),
+                reminderTimeLabel = prefs.getString(KEY_STUDY_REMINDER_TIME, "07:00 PM") ?: "07:00 PM",
+                completedTopicsCount = prefs.getInt(KEY_STUDY_COMPLETED_TOPICS, 0).coerceAtLeast(0),
+                quizAveragePercent = prefs.getInt(KEY_STUDY_QUIZ_AVG, 0).coerceIn(0, 100),
+                activeStudyPlanTitle = prefs.getString(KEY_STUDY_PLAN_TITLE, "").orEmpty(),
+                activeStudyPlanSummary = prefs.getString(KEY_STUDY_PLAN_SUMMARY, "").orEmpty()
+            )
+        } catch (_: Throwable) {
+            StudyProgressSnapshot()
+        }
+    }
+
+    private fun persistLocalStudyProgress(snapshot: StudyProgressSnapshot) {
+        try {
+            getApplication<Application>().getSharedPreferences(POMODORO_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_STUDY_SUBJECTS, snapshot.selectedSubjects.joinToString(","))
+                .putInt(KEY_STUDY_GOAL_MIN, snapshot.dailyStudyGoalMinutes)
+                .putBoolean(KEY_STUDY_REMINDER_ENABLED, snapshot.reminderEnabled)
+                .putString(KEY_STUDY_REMINDER_TIME, snapshot.reminderTimeLabel)
+                .putInt(KEY_STUDY_COMPLETED_TOPICS, snapshot.completedTopicsCount)
+                .putInt(KEY_STUDY_QUIZ_AVG, snapshot.quizAveragePercent)
+                .putString(KEY_STUDY_PLAN_TITLE, snapshot.activeStudyPlanTitle)
+                .putString(KEY_STUDY_PLAN_SUMMARY, snapshot.activeStudyPlanSummary)
+                .apply()
+        } catch (_: Throwable) {
+            // Safe no-op in non-Android unit test contexts
+        }
+    }
+
+    private fun updateStudyProgress(updated: StudyProgressSnapshot, autoSaveRemote: Boolean = true) {
+        _studyProgress.value = updated
+        persistLocalStudyProgress(updated)
+        if (autoSaveRemote) {
+            val uid = authRepo.currentUser?.uid
+            if (uid != null) {
+                viewModelScope.launch {
+                    firestoreRepo.saveStudyProgress(uid, updated)
+                }
+            }
+        }
+    }
+
+    fun toggleStudySubject(subject: String) {
+        val current = _studyProgress.value
+        val next = if (subject in current.selectedSubjects) {
+            val removed = current.selectedSubjects - subject
+            if (removed.isEmpty()) current.selectedSubjects else removed
+        } else {
+            (current.selectedSubjects + subject).take(10)
+        }
+        updateStudyProgress(current.copy(selectedSubjects = next))
+    }
+
+    fun updateDailyStudyGoal(minutes: Int) {
+        val current = _studyProgress.value
+        updateStudyProgress(current.copy(dailyStudyGoalMinutes = minutes.coerceIn(15, 600)))
+    }
+
+    fun toggleStudyReminder(enabled: Boolean, timeLabel: String = _studyProgress.value.reminderTimeLabel) {
+        val current = _studyProgress.value
+        updateStudyProgress(current.copy(reminderEnabled = enabled, reminderTimeLabel = timeLabel))
+    }
+
+    fun incrementCompletedTopics(autoSaveRemote: Boolean = true) {
+        val current = _studyProgress.value
+        updateStudyProgress(
+            current.copy(completedTopicsCount = current.completedTopicsCount + 1),
+            autoSaveRemote = autoSaveRemote
+        )
+    }
+
+    fun saveCustomStudyPlanSummary(title: String, summary: String) {
+        val current = _studyProgress.value
+        updateStudyProgress(
+            current.copy(
+                activeStudyPlanTitle = title.take(120),
+                activeStudyPlanSummary = summary.take(400)
+            )
+        )
     }
 
     // ==================== Pomodoro Study Timer & Feedback Engine ====================
@@ -912,6 +1035,14 @@ class StudentZoneViewModel(
         private const val KEY_AMBIENT_TRACK = "ambient_track"
         private const val KEY_AMBIENT_VOLUME = "ambient_volume"
         private const val KEY_AUTO_PLAY_AMBIENT = "auto_play_ambient_on_focus"
+        private const val KEY_STUDY_SUBJECTS = "study_subjects"
+        private const val KEY_STUDY_GOAL_MIN = "study_goal_min"
+        private const val KEY_STUDY_REMINDER_ENABLED = "study_reminder_enabled"
+        private const val KEY_STUDY_REMINDER_TIME = "study_reminder_time"
+        private const val KEY_STUDY_COMPLETED_TOPICS = "study_completed_topics"
+        private const val KEY_STUDY_QUIZ_AVG = "study_quiz_avg"
+        private const val KEY_STUDY_PLAN_TITLE = "study_plan_title"
+        private const val KEY_STUDY_PLAN_SUMMARY = "study_plan_summary"
 
         const val MIN_FOCUS_MIN = 5
         const val MAX_FOCUS_MIN = 90

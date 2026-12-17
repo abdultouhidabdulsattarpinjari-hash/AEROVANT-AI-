@@ -1089,7 +1089,8 @@ class PlatformCommerceRepository(
                     "publicReleaseAnnouncement" to config.publicReleaseAnnouncement.trim().take(300),
                     "toolStatusOverrides" to config.toolStatusOverrides,
                     "disabledCoreToolIds" to config.disabledCoreToolIds.distinct().take(200),
-                    "disabledStudentToolIds" to config.disabledStudentToolIds.distinct().take(100),
+                    "disabledStudentToolIds" to config.disabledStudentToolIds.distinct().take(120),
+                    "disabledSecurityToolIds" to config.disabledSecurityToolIds.distinct().take(120),
                     "disabledThemeIds" to config.disabledThemeIds.distinct().take(200),
                     "disabledIconIds" to config.disabledIconIds.distinct().take(100),
                     "disabledProviderIds" to config.disabledProviderIds.distinct().take(30),
@@ -1621,6 +1622,7 @@ class PlatformCommerceRepository(
         val allowedFields = setOf(
             "disabledCoreToolIds",
             "disabledStudentToolIds",
+            "disabledSecurityToolIds",
             "disabledThemeIds",
             "disabledIconIds",
             "disabledProviderIds"

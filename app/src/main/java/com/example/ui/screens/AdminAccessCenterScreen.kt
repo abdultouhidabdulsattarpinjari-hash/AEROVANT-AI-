@@ -178,7 +178,7 @@ object AdminControlCenterCatalog {
         AdminControlCenterModule(
             id = "mod_student_zone",
             title = "Student Zone",
-            subtitle = "55 study tools pricing & availability",
+            subtitle = "100 study tools pricing & availability",
             targetSection = AdminDashboardSection.STUDENT_ZONE,
             icon = Icons.Rounded.School,
             accentColor = Color(0xFF818CF8)

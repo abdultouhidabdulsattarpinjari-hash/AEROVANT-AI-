@@ -111,6 +111,9 @@ fun ToolDirectoryScreen(
     onOpenTool: (ToolDefinition) -> Unit,
     onOpenStudentTool: (StudentToolDefinition) -> Unit = {},
     onOpenStudentZone: () -> Unit = {},
+    onOpenSecuritySuite: () -> Unit = {},
+    onOpenCollegeRights: () -> Unit = {},
+    onOpenVideoEditor: () -> Unit = {},
     studentCostOverrides: Map<String, Int> = emptyMap(),
     showBannerAds: Boolean = true,
     onRemoveAds: () -> Unit = {},
@@ -326,6 +329,30 @@ fun ToolDirectoryScreen(
                             showStudentOnly = !showStudentOnly
                             if (showStudentOnly) onSelectCategory(null)
                         }
+                    )
+                }
+                item {
+                    SpringCategoryChip(
+                        selected = false,
+                        label = "Security AI (100)",
+                        selectedColor = AerovantEmerald,
+                        onClick = onOpenSecuritySuite
+                    )
+                }
+                item {
+                    SpringCategoryChip(
+                        selected = false,
+                        label = "Rights AI (20)",
+                        selectedColor = AerovantViolet,
+                        onClick = onOpenCollegeRights
+                    )
+                }
+                item {
+                    SpringCategoryChip(
+                        selected = false,
+                        label = "Video Editor",
+                        selectedColor = AerovantCyan,
+                        onClick = onOpenVideoEditor
                     )
                 }
                 items(ToolCategory.entries, key = { it.name }) { category ->

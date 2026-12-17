@@ -24,7 +24,8 @@ object StudentToolRegistry {
             "4. Explicitly state uncertainty whenever a fact, date, formula condition, handwriting detail, or source cannot be verified.\n" +
             "5. NEVER invent fake textbook references, page numbers, citations, DOIs, or guaranteed exam paper predictions/leaks."
 
-    val allTools: List<StudentToolDefinition> = STUDENT_TOOLS_PART_1 + STUDENT_TOOLS_PART_2
+    val allTools: List<StudentToolDefinition> =
+        STUDENT_TOOLS_PART_1 + STUDENT_TOOLS_PART_2 + STUDENT_TOOLS_PART_3
 
     fun getToolsByCategory(category: StudentCategory): List<StudentToolDefinition> =
         allTools.filter { it.category == category }

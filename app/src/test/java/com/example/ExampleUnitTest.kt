@@ -323,21 +323,23 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun testStudentZone55ToolsAndGuardrails() {
+  fun testStudentZone100ToolsAndGuardrails() {
     val studentTools = com.example.data.StudentToolRegistry.allTools
-    assertEquals("Student Zone must contain exactly 55 tools", 55, studentTools.size)
+    assertEquals("Student Zone must contain exactly 100 tools", 100, studentTools.size)
 
-    // Verify exact category counts: 10, 10, 10, 10, 10, 5
-    assertEquals(10, com.example.data.StudentToolRegistry.getToolsByCategory(com.example.model.StudentCategory.STUDY_LEARNING).size)
-    assertEquals(10, com.example.data.StudentToolRegistry.getToolsByCategory(com.example.model.StudentCategory.EXAM_PREP).size)
-    assertEquals(10, com.example.data.StudentToolRegistry.getToolsByCategory(com.example.model.StudentCategory.SUBJECT_TOOLS).size)
-    assertEquals(10, com.example.data.StudentToolRegistry.getToolsByCategory(com.example.model.StudentCategory.WRITING_RESEARCH).size)
-    assertEquals(10, com.example.data.StudentToolRegistry.getToolsByCategory(com.example.model.StudentCategory.PRODUCTIVITY).size)
-    assertEquals(5, com.example.data.StudentToolRegistry.getToolsByCategory(com.example.model.StudentCategory.CAREER_SKILLS).size)
+    // Verify exact 10x10 category distribution
+    assertEquals(10, com.example.model.StudentCategory.entries.size)
+    com.example.model.StudentCategory.entries.forEach { cat ->
+      assertEquals(
+        "Category ${cat.displayName} must contain exactly ${cat.expectedCount} tools",
+        cat.expectedCount,
+        com.example.data.StudentToolRegistry.getToolsByCategory(cat).size
+      )
+    }
 
     // Verify unique IDs, non-blank inputs, and valid prompt templates
     val ids = studentTools.map { it.id }.toSet()
-    assertEquals("Every Student Zone tool ID must be unique", 55, ids.size)
+    assertEquals("Every Student Zone tool ID must be unique", 100, ids.size)
 
     studentTools.forEach { tool ->
       assertTrue("Tool id must start with student_: ${tool.id}", tool.id.startsWith("student_"))
@@ -881,7 +883,7 @@ class ExampleUnitTest {
         com.example.ui.components.ToolSharedElementPart.CONTAINER
       )
     }.toSet()
-    assertEquals(55, studentKeys.size)
+    assertEquals(100, studentKeys.size)
     assertTrue(coreKeys.intersect(studentKeys).isEmpty())
   }
 

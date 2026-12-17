@@ -35,17 +35,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Biotech
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
@@ -54,6 +59,7 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +74,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -92,6 +99,7 @@ import com.example.model.StudentCategory
 import com.example.model.StudentHistoryEntry
 import com.example.model.StudentToolDefinition
 import com.example.model.StudentToolStatus
+import com.example.model.StudyProgressSnapshot
 import com.example.model.UserWallet
 import com.example.model.WorkspaceItem
 import com.example.ui.components.AnimatedRollingMetricText
@@ -119,28 +127,36 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 private enum class StudentZoneTab(val label: String) {
-    EXPLORE("55 Tools"),
+    EXPLORE("100 Tools"),
     FAVORITES("Favorites"),
     HISTORY("History"),
     WORKSPACE("Workspace")
 }
 
 fun studentCategoryIcon(category: StudentCategory): ImageVector = when (category) {
-    StudentCategory.STUDY_LEARNING -> Icons.AutoMirrored.Filled.MenuBook
+    StudentCategory.AI_LEARNING -> Icons.AutoMirrored.Filled.MenuBook
+    StudentCategory.MATHEMATICS -> Icons.Default.Calculate
+    StudentCategory.SCIENCE -> Icons.Default.Science
     StudentCategory.EXAM_PREP -> Icons.Default.Quiz
-    StudentCategory.SUBJECT_TOOLS -> Icons.Default.Science
-    StudentCategory.WRITING_RESEARCH -> Icons.Default.EditNote
-    StudentCategory.PRODUCTIVITY -> Icons.Default.Schedule
+    StudentCategory.NOTES_DOCUMENTS -> Icons.Default.EditNote
+    StudentCategory.LANGUAGE_LEARNING -> Icons.Default.Translate
+    StudentCategory.CODING_EDUCATION -> Icons.Default.Code
+    StudentCategory.RESEARCH_PROJECTS -> Icons.Default.Biotech
     StudentCategory.CAREER_SKILLS -> Icons.Default.WorkOutline
+    StudentCategory.PRODUCTIVITY -> Icons.Default.Schedule
 }
 
 fun studentCategoryAccent(category: StudentCategory): Color = when (category) {
-    StudentCategory.STUDY_LEARNING -> AerovantCyan
+    StudentCategory.AI_LEARNING -> AerovantCyan
+    StudentCategory.MATHEMATICS -> AerovantElectricBlue
+    StudentCategory.SCIENCE -> AerovantEmerald
     StudentCategory.EXAM_PREP -> AerovantViolet
-    StudentCategory.SUBJECT_TOOLS -> AerovantElectricBlue
-    StudentCategory.WRITING_RESEARCH -> AerovantEmerald
-    StudentCategory.PRODUCTIVITY -> AerovantAmber
+    StudentCategory.NOTES_DOCUMENTS -> Color(0xFF38BDF8)
+    StudentCategory.LANGUAGE_LEARNING -> Color(0xFFF472B6)
+    StudentCategory.CODING_EDUCATION -> AerovantEmerald
+    StudentCategory.RESEARCH_PROJECTS -> AerovantViolet
     StudentCategory.CAREER_SKILLS -> Color(0xFFEC4899)
+    StudentCategory.PRODUCTIVITY -> AerovantAmber
 }
 
 @Composable
@@ -148,6 +164,8 @@ fun StudentZoneScreen(
     userWallet: UserWallet?,
     viewModel: StudentZoneViewModel,
     onOpenStudentTool: (StudentToolDefinition) -> Unit,
+    onOpenCollegeRights: () -> Unit = {},
+    disabledToolIds: Set<String> = emptySet(),
     onNavigateToPlans: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -158,6 +176,7 @@ fun StudentZoneScreen(
     val workspaceItems by viewModel.studentWorkspaceItems.collectAsState()
     val costOverrides by viewModel.adminCostOverrides.collectAsState()
     val pomodoroState by viewModel.pomodoroState.collectAsState()
+    val studyProgress by viewModel.studyProgress.collectAsState()
     val latestMilestone by viewModel.latestMilestone.collectAsState()
     val exportController = rememberStudyExportController()
 
@@ -166,14 +185,16 @@ fun StudentZoneScreen(
     var selectedCategory by remember { mutableStateOf<StudentCategory?>(null) }
 
     val colorScheme = MaterialTheme.colorScheme
-    val allStudentTools = remember { StudentToolRegistry.allTools }
+    val allStudentTools = remember(disabledToolIds) {
+        StudentToolRegistry.allTools.filter { it.id !in disabledToolIds }
+    }
     val workingCount = remember(allStudentTools) {
         allStudentTools.count { it.status == StudentToolStatus.WORKING }
     }
 
-    val filteredTools = remember(searchQuery, selectedCategory) {
+    val filteredTools = remember(searchQuery, selectedCategory, allStudentTools) {
         val base = if (searchQuery.isNotBlank()) {
-            StudentToolRegistry.searchTools(searchQuery)
+            StudentToolRegistry.searchTools(searchQuery).filter { it.id !in disabledToolIds }
         } else {
             allStudentTools
         }
@@ -184,12 +205,12 @@ fun StudentZoneScreen(
         }
     }
 
-    val recentTools = remember(preferences.recentToolIds) {
-        preferences.recentToolIds.mapNotNull { StudentToolRegistry.getToolById(it) }
+    val recentTools = remember(preferences.recentToolIds, disabledToolIds) {
+        preferences.recentToolIds.mapNotNull { StudentToolRegistry.getToolById(it) }.filter { it.id !in disabledToolIds }
     }
 
-    val favoriteTools = remember(preferences.favoriteToolIds) {
-        preferences.favoriteToolIds.mapNotNull { StudentToolRegistry.getToolById(it) }
+    val favoriteTools = remember(preferences.favoriteToolIds, disabledToolIds) {
+        preferences.favoriteToolIds.mapNotNull { StudentToolRegistry.getToolById(it) }.filter { it.id !in disabledToolIds }
     }
 
     Column(
@@ -249,7 +270,7 @@ fun StudentZoneScreen(
                                 fontWeight = FontWeight.ExtraBold
                             )
                             AnimatedRollingMetricText(
-                                text = "$workingCount Working AI Study Tools • 6 Categories",
+                                text = "$workingCount Working AI Study Tools • ${StudentCategory.entries.size} Categories",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AerovantCyan,
                                 fontSize = 11.sp
@@ -351,6 +372,16 @@ fun StudentZoneScreen(
                         filteredTools = filteredTools,
                         favoriteIds = preferences.favoriteToolIds.toSet(),
                         costOverrides = costOverrides,
+                        studyProgress = studyProgress,
+                        pomodoroState = pomodoroState,
+                        historyCount = history.size,
+                        workspaceCount = workspaceItems.size,
+                        onToggleSubject = { viewModel.toggleStudySubject(it) },
+                        onToggleReminder = { enabled -> viewModel.toggleStudyReminder(enabled) },
+                        onOpenCustomPlan = {
+                            StudentToolRegistry.getToolById("student_daily_study_plan")?.let(onOpenStudentTool)
+                        },
+                        onOpenCollegeRights = onOpenCollegeRights,
                         onToggleFavorite = { viewModel.toggleFavoriteTool(it) },
                         onOpenTool = onOpenStudentTool
                     )
@@ -404,15 +435,205 @@ private fun StudentExploreTab(
     filteredTools: List<StudentToolDefinition>,
     favoriteIds: Set<String>,
     costOverrides: Map<String, Int>,
+    studyProgress: StudyProgressSnapshot,
+    pomodoroState: PomodoroUiState,
+    historyCount: Int,
+    workspaceCount: Int,
+    onToggleSubject: (String) -> Unit,
+    onToggleReminder: (Boolean) -> Unit,
+    onOpenCustomPlan: () -> Unit,
+    onOpenCollegeRights: () -> Unit,
     onToggleFavorite: (String) -> Unit,
     onOpenTool: (StudentToolDefinition) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    var dashboardExpanded by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 90.dp)
     ) {
+        // Study Dashboard & College Rights Entry Strip
+        if (searchQuery.isBlank() && selectedCategory == null) {
+            item(key = "student_study_dashboard_card") {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
+                        border = BorderStroke(1.dp, AerovantCyan.copy(alpha = 0.45f))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { dashboardExpanded = !dashboardExpanded }
+                                    .testTag("student_dashboard_toggle"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "STUDY DASHBOARD & TRACKER",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AerovantCyan,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.8.sp
+                                    )
+                                    Text(
+                                        text = "${studyProgress.completedTopicsCount} Topics • ${pomodoroState.totalFocusedMinutes}m Focus • $workspaceCount Saved Notes • $historyCount Runs",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurface,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Text(
+                                    text = if (dashboardExpanded) "Hide ▲" else "Customize ▼",
+                                    color = AerovantElectricBlue,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            if (dashboardExpanded) {
+                                Text(
+                                    text = "Your Active Subjects",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val availableSubjects = listOf(
+                                        "Mathematics", "Science", "Computer Science",
+                                        "Physics", "Chemistry", "Biology", "English", "Commerce", "Law"
+                                    )
+                                    items(availableSubjects) { subj ->
+                                        val selected = subj in studyProgress.selectedSubjects
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { onToggleSubject(subj) },
+                                            label = { Text(subj, fontSize = 11.sp) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = AerovantCyan,
+                                                selectedLabelColor = Color.Black
+                                            )
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.NotificationsActive,
+                                            contentDescription = "Study reminder",
+                                            tint = AerovantAmber,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Daily Reminder (${studyProgress.reminderTimeLabel}) • Goal ${studyProgress.dailyStudyGoalMinutes}m",
+                                            fontSize = 11.sp,
+                                            color = colorScheme.onSurface
+                                        )
+                                    }
+                                    Switch(
+                                        checked = studyProgress.reminderEnabled,
+                                        onCheckedChange = onToggleReminder
+                                    )
+                                }
+
+                                Button(
+                                    onClick = onOpenCustomPlan,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("student_generate_custom_plan_button"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = AerovantElectricBlue),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Generate Custom Study Plan (${studyProgress.selectedSubjects.joinToString(", ")})",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // College Student Rights & Safety AI (20 Tools) Module Entry
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenCollegeRights() }
+                            .testTag("student_open_college_rights_card"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1429)),
+                        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFFF59E0B).copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Gavel,
+                                        contentDescription = "College Student Rights & Safety AI",
+                                        tint = Color(0xFFF59E0B),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "College Student Rights & Safety AI • 20 Tools",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "UGC, Anti-Ragging, Police/FIR Guide, Physical Assault Help & Complaint Maker",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFD1D5DB),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Open →",
+                                color = Color(0xFFF59E0B),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Search Bar
         item {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -424,7 +645,7 @@ private fun StudentExploreTab(
                         .testTag("student_search_input"),
                     placeholder = {
                         Text(
-                            "Search 55 study tools (Math, MCQ, Essay, Resume...)",
+                            "Search ${StudentToolRegistry.allTools.size} study tools (Math, Coding, Language, Exam...)",
                             color = colorScheme.onSurfaceVariant,
                             fontSize = 13.sp
                         )
@@ -817,10 +1038,7 @@ private fun StudentToolCard(
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.size(40.dp)
-                ) {
+                IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = if (isFavorite) "Remove Favorite" else "Add Favorite",
@@ -879,7 +1097,7 @@ private fun StudentFavoritesTab(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Tap the heart icon on any of the 55 Student Zone tools to pin your daily study essentials here.",
+                    text = "Tap the heart icon on any of the ${StudentToolRegistry.allTools.size} Student Zone tools to pin your daily study essentials here.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -888,7 +1106,7 @@ private fun StudentFavoritesTab(
                     onClick = onExploreAll,
                     colors = ButtonDefaults.buttonColors(containerColor = AerovantElectricBlue)
                 ) {
-                    Text("Browse All 55 Tools", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Browse All ${StudentToolRegistry.allTools.size} Tools", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
